@@ -171,9 +171,9 @@ dependencies {
     // Image loading
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    // Google ML Kit (On-Device OCR & Image Labeling)
-    implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
-    implementation("com.google.android.gms:play-services-mlkit-image-labeling:16.0.8")
+    // Google ML Kit (Bundled On-Device OCR & Image Labeling)
+    implementation("com.google.mlkit:text-recognition:16.0.1")
+    implementation("com.google.mlkit:image-labeling:17.0.9")
 
     // HTTP Networking & JSON Serialization
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
