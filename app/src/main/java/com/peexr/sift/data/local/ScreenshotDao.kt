@@ -49,7 +49,7 @@ interface ScreenshotDao {
     suspend fun getScreenshotsNeedingEmbedding(): List<ScreenshotUriRow>
 
     @Query("""
-        SELECT id, uri, isProcessed, (embedding IS NULL) AS needsEmbedding
+        SELECT id, uri, isProcessed, (embedding IS NULL) AS needsEmbedding, ocrText
         FROM screenshots
         WHERE isProcessed = 0 OR embedding IS NULL
         ORDER BY (id IN (SELECT screenshotId FROM screenshot_collections WHERE source = 'MANUAL')) DESC, dateAdded DESC
@@ -57,7 +57,7 @@ interface ScreenshotDao {
     suspend fun getScreenshotsNeedingIndexing(): List<IndexingRow>
 
     @Query("""
-        SELECT id, uri, isProcessed, (embedding IS NULL) AS needsEmbedding
+        SELECT id, uri, isProcessed, (embedding IS NULL) AS needsEmbedding, ocrText
         FROM screenshots
         WHERE embedding IS NULL
           AND id IN (SELECT screenshotId FROM screenshot_collections WHERE source = 'MANUAL')
@@ -249,6 +249,9 @@ interface ScreenshotDao {
     suspend fun getAllCandidatesForBackup(): List<CandidateScreenshotRow>
 
     // Re-indexing
+    @Query("UPDATE screenshots SET embedding = NULL")
+    suspend fun clearAllEmbeddings()
+
     @Query("UPDATE screenshots SET isProcessed = 0, ocrText = '', visualLabels = '', embedding = NULL")
     suspend fun resetAllScreenshotsForReindexing()
 

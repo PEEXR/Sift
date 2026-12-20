@@ -25,7 +25,9 @@ import java.util.concurrent.TimeUnit
 import com.peexr.sift.data.local.IndexingRow
 import com.peexr.sift.data.search.toByteArray
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 
 /**
@@ -132,10 +134,12 @@ class EmbeddingWorker(
             return@withContext Result.success()
         }
 
-        val embeddingEngine = if (canEmbed) app.embeddingEngine else null
+        val embeddingEngine: ScreenshotEmbedder? = if (canEmbed) app.embeddingEngine else null
+        val usesBudgets = embeddingEngine?.usesTokenBudgets == true
         var total = itemsToProcess.size
         var processed = 0
         var embeddedCount = 0
+        var totalEmbedSec = 0.0
         var lastRefreshEmbeddedCount = 0
 
         val knownIds = itemsToProcess.map { it.id }.toMutableSet()
@@ -143,16 +147,20 @@ class EmbeddingWorker(
         var engineUsed = false
 
         val settings = app.settingsManager
-        var quality = settings.indexingQuality
-        var measuredSec = settings.measuredSecPerImageAt280
+        var quality = if (usesBudgets) settings.indexingQuality else IndexingQuality.AUTO
+        var measuredSec = if (usesBudgets) settings.measuredSecPerImageAt280 else null
         var totalPendingEmbedding = itemsToProcess.count { it.needsEmbedding }
         val itemsNeedingEmbedding = totalPendingEmbedding
-        var chosenBudget = resolveBudget(quality, measuredSec, totalPendingEmbedding)
+        var chosenBudget = if (usesBudgets) resolveBudget(quality, measuredSec, totalPendingEmbedding) else 0
 
-        var isCalibrating = canEmbed && quality == IndexingQuality.AUTO && measuredSec == null && totalPendingEmbedding > 0
+        var isCalibrating = usesBudgets && canEmbed && quality == IndexingQuality.AUTO && measuredSec == null && totalPendingEmbedding > 0
         val calibrationSamples = mutableListOf<Double>()
 
-        Log.i(TAG, "Beginning background indexing for $total screenshots ($itemsNeedingEmbedding need embedding, chosen budget=$chosenBudget, sec/image at 280=${measuredSec ?: "unmeasured"}).")
+        if (usesBudgets) {
+            Log.i(TAG, "Beginning background indexing for $total screenshots ($itemsNeedingEmbedding need embedding, chosen budget=$chosenBudget, sec/image at 280=${measuredSec ?: "unmeasured"}).")
+        } else {
+            Log.i(TAG, "Beginning background indexing for $total screenshots ($itemsNeedingEmbedding need embedding, model=${embeddingEngine?.modelId ?: "none"}).")
+        }
 
         try {
             setForeground(createForegroundInfo(0, total))
@@ -163,6 +171,7 @@ class EmbeddingWorker(
         }
 
         fun finalizeMeasurement() {
+            if (!usesBudgets) return
             if (isCalibrating && calibrationSamples.isNotEmpty()) {
                 val median = computeMedian(calibrationSamples)
                 measuredSec = updateMeasurement(previous = null, observedSeconds = median, budgetUsed = 140)
@@ -197,68 +206,115 @@ class EmbeddingWorker(
             }
         }
 
-        suspend fun processItem(item: IndexingRow): Boolean {
-            attemptedIds.add(item.id)
-            val uri = Uri.parse(item.uri)
+        val omniEngine = if (canEmbed && embeddingEngine is OmniDebertaEngine) embeddingEngine else null
 
-            // 1. ML Kit OCR & perception if not already processed
-            if (!item.isProcessed) {
+        suspend fun runPerceptionAndOcr(item: IndexingRow, uri: Uri): String? {
+            if (item.isProcessed) return item.ocrText
+            return try {
+                val perceptionResult = app.perceptionEngine.analyzeImage(uri)
+                if (perceptionResult.isSuccess) {
+                    val perception = perceptionResult.getOrNull()!!
+                    val labelsJson = perception.visualLabels.joinToString(",")
+                    dao.updatePerception(item.id, perception.ocrText, labelsJson)
+                    perception.ocrText
+                } else {
+                    Log.w(TAG, "Perception analysis failed for screenshot id=${item.id}", perceptionResult.exceptionOrNull())
+                    null
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Error running perception for screenshot id=${item.id}", e)
+                null
+            }
+        }
+
+        suspend fun prepareOmniItem(item: IndexingRow): OmniDebertaEngine.PreparedImageInput? {
+            val engine = omniEngine ?: return null
+            val uri = Uri.parse(item.uri)
+            val ocrText = runPerceptionAndOcr(item, uri)
+            return if (item.needsEmbedding) {
                 try {
-                    val perceptionResult = app.perceptionEngine.analyzeImage(uri)
-                    if (perceptionResult.isSuccess) {
-                        val perception = perceptionResult.getOrNull()!!
-                        val labelsJson = perception.visualLabels.joinToString(",")
-                        dao.updatePerception(item.id, perception.ocrText, labelsJson)
-                    } else {
-                        Log.w(TAG, "Perception analysis failed for screenshot id=${item.id}", perceptionResult.exceptionOrNull())
-                    }
+                    engine.prepareImageInput(uri, ocrText)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.e(TAG, "Error running perception for screenshot id=${item.id}", e)
+                    Log.e(TAG, "Error preparing image input for screenshot id=${item.id}", e)
+                    null
                 }
+            } else {
+                null
+            }
+        }
+
+        suspend fun processItem(
+            item: IndexingRow,
+            alreadyPrepared: Boolean = false,
+            preparedOmni: OmniDebertaEngine.PreparedImageInput? = null
+        ): Boolean {
+            attemptedIds.add(item.id)
+            val uri = Uri.parse(item.uri)
+            val ocrTextForEmbedding: String? = if (alreadyPrepared) {
+                null
+            } else {
+                runPerceptionAndOcr(item, uri)
             }
 
             var gotEmbedding = false
             // 2. Multimodal embedding if needed and model is ready
             if (item.needsEmbedding && canEmbed && embeddingEngine != null) {
-                // The user may change the quality in Settings mid-run: apply it from the next screenshot.
-                val currentQuality = settings.indexingQuality
-                if (currentQuality != quality) {
-                    quality = currentQuality
-                    isCalibrating = false
-                    chosenBudget = resolveBudget(quality, measuredSec, (totalPendingEmbedding - embeddedCount).coerceAtLeast(0))
-                    Log.i(TAG, "Indexing quality changed to $quality mid-run -> budget=$chosenBudget")
+                var budgetToUse = 0
+                if (usesBudgets) {
+                    // The user may change the quality in Settings mid-run: apply it from the next screenshot.
+                    val currentQuality = settings.indexingQuality
+                    if (currentQuality != quality) {
+                        quality = currentQuality
+                        isCalibrating = false
+                        chosenBudget = resolveBudget(quality, measuredSec, (totalPendingEmbedding - embeddedCount).coerceAtLeast(0))
+                        Log.i(TAG, "Indexing quality changed to $quality mid-run -> budget=$chosenBudget")
+                    }
+                    budgetToUse = if (isCalibrating) 140 else chosenBudget
                 }
-                val budgetToUse = if (isCalibrating) 140 else chosenBudget
                 try {
                     engineUsed = true
                     val t0 = SystemClock.elapsedRealtime()
-                    val embedding = embeddingEngine.embedImage(uri, maxSoftTokens = budgetToUse)
+                    val embedding = if (alreadyPrepared && omniEngine != null) {
+                        preparedOmni?.let { omniEngine.embedPreparedImage(it) }
+                    } else if (usesBudgets && embeddingEngine is EmbeddingEngine) {
+                        embeddingEngine.embedImage(uri, maxSoftTokens = budgetToUse)
+                    } else {
+                        embeddingEngine.embedImage(uri, ocrTextForEmbedding)
+                    }
                     val elapsedSec = (SystemClock.elapsedRealtime() - t0) / 1000.0
 
                     if (embedding != null) {
                         dao.updateEmbedding(item.id, embedding.toByteArray())
                         embeddedCount++
+                        totalEmbedSec += elapsedSec
                         gotEmbedding = true
 
-                        if (isCalibrating) {
-                            calibrationSamples.add(elapsedSec)
-                            if (calibrationSamples.size >= 3) {
-                                val remainingSamples = calibrationSamples.drop(1)
-                                val median = computeMedian(remainingSamples)
-                                measuredSec = updateMeasurement(previous = null, observedSeconds = median, budgetUsed = 140)
-                                settings.measuredSecPerImageAt280 = measuredSec
-                                isCalibrating = false
-                                val remainingPending = (totalPendingEmbedding - embeddedCount).coerceAtLeast(0)
-                                chosenBudget = resolveBudget(quality, measuredSec, remainingPending)
-                                Log.i(TAG, "Calibration completed: median ${median}s at budget 140 -> secPerImageAt280=${measuredSec}s. New budget: $chosenBudget")
+                        if (usesBudgets) {
+                            if (isCalibrating) {
+                                calibrationSamples.add(elapsedSec)
+                                if (calibrationSamples.size >= 3) {
+                                    val remainingSamples = calibrationSamples.drop(1)
+                                    val median = computeMedian(remainingSamples)
+                                    measuredSec = updateMeasurement(previous = null, observedSeconds = median, budgetUsed = 140)
+                                    settings.measuredSecPerImageAt280 = measuredSec
+                                    isCalibrating = false
+                                    val remainingPending = (totalPendingEmbedding - embeddedCount).coerceAtLeast(0)
+                                    chosenBudget = resolveBudget(quality, measuredSec, remainingPending)
+                                    Log.i(TAG, "Calibration completed: median ${median}s at budget 140 -> secPerImageAt280=${measuredSec}s. New budget: $chosenBudget")
+                                }
+                            } else {
+                                measuredSec = updateMeasurement(previous = measuredSec, observedSeconds = elapsedSec, budgetUsed = budgetToUse)
+                                if (embeddedCount % 10 == 0) {
+                                    settings.measuredSecPerImageAt280 = measuredSec
+                                }
                             }
                         } else {
-                            measuredSec = updateMeasurement(previous = measuredSec, observedSeconds = elapsedSec, budgetUsed = budgetToUse)
-                            if (embeddedCount % 10 == 0) {
-                                settings.measuredSecPerImageAt280 = measuredSec
-                            }
+                            val ocrLen = if (alreadyPrepared) preparedOmni?.ocrChars ?: 0 else ocrTextForEmbedding?.length ?: 0
+                            Log.d(TAG, "Embedded screenshot id=${item.id} in ${"%.2f".format(elapsedSec)}s (ocrChars=$ocrLen)")
                         }
                     } else {
                         Log.w(TAG, "Could not compute embedding for screenshot id=${item.id}")
@@ -275,14 +331,15 @@ class EmbeddingWorker(
                 total = processed
             }
             val progressPercent = if (total > 0) ((processed * 100) / total).coerceIn(0, 100) else 0
-            setProgress(
-                workDataOf(
-                    KEY_CURRENT to processed,
-                    KEY_TOTAL to total,
-                    KEY_PROGRESS to progressPercent,
-                    KEY_BUDGET to (if (isCalibrating) 140 else chosenBudget)
-                )
+            val progressPairs = mutableListOf(
+                KEY_CURRENT to processed,
+                KEY_TOTAL to total,
+                KEY_PROGRESS to progressPercent
             )
+            if (usesBudgets) {
+                progressPairs.add(KEY_BUDGET to (if (isCalibrating) 140 else chosenBudget))
+            }
+            setProgress(workDataOf(*progressPairs.toTypedArray()))
 
             if (processed % 5 == 0 || processed == total) {
                 try {
@@ -342,30 +399,57 @@ class EmbeddingWorker(
                 return@withContext Result.retry()
             }
 
-            for (item in batch) {
-                if (isStopped) {
-                    finalizeMeasurement()
-                    releaseVisionIfUsed()
-                    Log.i(TAG, "Worker stopped during batch, requesting retry.")
-                    return@withContext Result.retry()
-                }
+            var prefetched: Pair<Long, Deferred<OmniDebertaEngine.PreparedImageInput?>>? = null
+            try {
+                for ((idx, item) in batch.withIndex()) {
+                    if (isStopped) {
+                        finalizeMeasurement()
+                        releaseVisionIfUsed()
+                        Log.i(TAG, "Worker stopped during batch, requesting retry.")
+                        return@withContext Result.retry()
+                    }
 
-                if (!drainPendingExamples()) {
-                    finalizeMeasurement()
-                    releaseVisionIfUsed()
-                    Log.i(TAG, "Worker stopped during manual example indexing, requesting retry.")
-                    return@withContext Result.retry()
-                }
+                    if (!drainPendingExamples()) {
+                        finalizeMeasurement()
+                        releaseVisionIfUsed()
+                        Log.i(TAG, "Worker stopped during manual example indexing, requesting retry.")
+                        return@withContext Result.retry()
+                    }
 
-                if (item.id in attemptedIds) {
-                    continue
-                }
+                    if (item.id in attemptedIds) {
+                        if (prefetched?.first == item.id) {
+                            prefetched.second.cancel()
+                            prefetched = null
+                        }
+                        continue
+                    }
 
-                val gotEmbedding = processItem(item)
+                    val gotEmbedding = if (omniEngine != null) {
+                        val curPrepared = if (prefetched?.first == item.id) {
+                            val d = prefetched.second
+                            prefetched = null
+                            d.await()
+                        } else {
+                            prefetched?.second?.cancel()
+                            prefetched = null
+                            prepareOmniItem(item)
+                        }
+                        // Overlap OCR + decode + tokenize for the next item with ONNX inference on the current one
+                        val nextItem = batch.subList(idx + 1, batch.size).firstOrNull { it.id !in attemptedIds }
+                        if (nextItem != null && !isStopped) {
+                            prefetched = nextItem.id to async(Dispatchers.IO) { prepareOmniItem(nextItem) }
+                        }
+                        processItem(item, alreadyPrepared = true, preparedOmni = curPrepared)
+                    } else {
+                        processItem(item)
+                    }
 
-                if (gotEmbedding && embeddedCount > 0 && embeddedCount % REFRESH_EVERY == 0 && lastRefreshEmbeddedCount != embeddedCount) {
-                    triggerRefreshCollections("every $REFRESH_EVERY embedded ($embeddedCount embedded)")
+                    if (gotEmbedding && embeddedCount > 0 && embeddedCount % REFRESH_EVERY == 0 && lastRefreshEmbeddedCount != embeddedCount) {
+                        triggerRefreshCollections("every $REFRESH_EVERY embedded ($embeddedCount embedded)")
+                    }
                 }
+            } finally {
+                prefetched?.second?.cancel()
             }
         }
 
@@ -377,7 +461,12 @@ class EmbeddingWorker(
         }
 
         finalizeMeasurement()
-        Log.i(TAG, "Finished background indexing ($processed/$total processed, $embeddedCount embedded, budget: $chosenBudget, sec/image at 280: $measuredSec).")
+        if (usesBudgets) {
+            Log.i(TAG, "Finished background indexing ($processed/$total processed, $embeddedCount embedded, budget: $chosenBudget, sec/image at 280: $measuredSec).")
+        } else {
+            val avgSec = if (embeddedCount > 0) totalEmbedSec / embeddedCount else 0.0
+            Log.i(TAG, "Finished background indexing ($processed/$total processed, $embeddedCount embedded, avgSecPerImg=${"%.2f".format(avgSec)}s).")
+        }
 
         if (embeddedCount > 0) {
             try {

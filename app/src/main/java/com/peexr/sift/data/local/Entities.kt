@@ -127,7 +127,8 @@ data class IndexingRow(
     val id: Long,
     val uri: String,
     val isProcessed: Boolean,
-    val needsEmbedding: Boolean
+    val needsEmbedding: Boolean,
+    val ocrText: String = ""
 )
 
 @Entity(tableName = "collections")

@@ -23,6 +23,7 @@ import com.peexr.sift.data.local.ScreenshotDao
 import com.peexr.sift.data.local.ScreenshotDetailRow
 import com.peexr.sift.data.local.ScreenshotEntity
 import com.peexr.sift.data.perception.PerceptionEngine
+import com.peexr.sift.data.search.EMBEDDING_DIM
 import com.peexr.sift.data.search.toByteArray
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -155,10 +156,10 @@ class ScreenshotRepositoryTest {
         `when`(mockModelStore.state).thenReturn(kotlinx.coroutines.flow.MutableStateFlow(ModelState.Ready))
         `when`(mockModelStore.isInstalled()).thenReturn(true)
 
-        val queryVec = FloatArray(128) { 1f }
-        val vec1 = FloatArray(128) { 1f }
-        val vec2 = FloatArray(128) { 0.5f }
-        val vec3 = FloatArray(128) { -1f }
+        val queryVec = FloatArray(EMBEDDING_DIM) { 1f }
+        val vec1 = FloatArray(EMBEDDING_DIM) { 1f }
+        val vec2 = FloatArray(EMBEDDING_DIM) { 0.5f }
+        val vec3 = FloatArray(EMBEDDING_DIM) { -1f }
 
         `when`(mockEmbeddingEngine.embedText("coffee")).thenReturn(queryVec)
         `when`(mockDao.getAllEmbeddings()).thenReturn(
@@ -199,8 +200,8 @@ class ScreenshotRepositoryTest {
         class CustomSQLiteException : RuntimeException("FTS syntax error")
         `when`(mockDao.searchOcrIds("\"broken\"*", 50)).thenThrow(CustomSQLiteException())
 
-        val queryVec = FloatArray(128) { 1f }
-        val vec = FloatArray(128) { 1f }
+        val queryVec = FloatArray(EMBEDDING_DIM) { 1f }
+        val vec = FloatArray(EMBEDDING_DIM) { 1f }
 
         `when`(mockEmbeddingEngine.embedText("broken")).thenReturn(queryVec)
         `when`(mockDao.getAllEmbeddings()).thenReturn(listOf(createEmbeddingRow(42L, vec)))
@@ -474,11 +475,11 @@ class ScreenshotRepositoryTest {
         )
         `when`(mockDao.getAutoFillCollections()).thenReturn(listOf(col1))
 
-        val dummyVec = FloatArray(128) { 0.1f }
+        val dummyVec = FloatArray(EMBEDDING_DIM) { 0.1f }
         dummyVec[0] = 1f
         `when`(mockEmbeddingEngine.embedText(org.mockito.ArgumentMatchers.anyString())).thenReturn(dummyVec)
 
-        val imgVec = FloatArray(128) { 0.1f }
+        val imgVec = FloatArray(EMBEDDING_DIM) { 0.1f }
         imgVec[0] = 1f
         `when`(mockDao.getAllEmbeddings()).thenReturn(listOf(createEmbeddingRow(10L, imgVec)))
 
@@ -506,18 +507,18 @@ class ScreenshotRepositoryTest {
         )
         `when`(mockDao.getAutoFillCollections()).thenReturn(listOf(col1))
 
-        val dummyVec = FloatArray(128) { 0.1f }
+        val dummyVec = FloatArray(EMBEDDING_DIM) { 0.1f }
         dummyVec[0] = 1f
         `when`(mockEmbeddingEngine.embedText(org.mockito.ArgumentMatchers.anyString())).thenReturn(dummyVec)
 
-        val keptVec = FloatArray(128) { 0.2f }
-        val excludedVec = FloatArray(128) { 0.05f }
+        val keptVec = FloatArray(EMBEDDING_DIM) { 0.2f }
+        val excludedVec = FloatArray(EMBEDDING_DIM) { 0.05f }
         `when`(mockDao.getFeedbackEmbeddings("col_memes", MembershipSource.MANUAL))
             .thenReturn(listOf(createEmbeddingRow(100L, keptVec)))
         `when`(mockDao.getFeedbackEmbeddings("col_memes", MembershipSource.EXCLUDED))
             .thenReturn(listOf(createEmbeddingRow(200L, excludedVec)))
 
-        val imgVec = FloatArray(128) { 0.1f }
+        val imgVec = FloatArray(EMBEDDING_DIM) { 0.1f }
         imgVec[0] = 1f
         `when`(mockDao.getAllEmbeddings()).thenReturn(listOf(createEmbeddingRow(10L, imgVec)))
 
@@ -685,7 +686,7 @@ class ScreenshotRepositoryTest {
         val repo = createRepository()
 
         val fourPositives = (1L..4L).map { id ->
-            createEmbeddingRow(id, FloatArray(128) { 1f })
+            createEmbeddingRow(id, FloatArray(EMBEDDING_DIM) { 1f })
         }
         `when`(mockDao.getFeedbackEmbeddings("col_test", MembershipSource.MANUAL))
             .thenReturn(fourPositives)
@@ -701,7 +702,7 @@ class ScreenshotRepositoryTest {
 
         // 5 positives with dimension 0 = 1.0f
         val positives = (1L..5L).map { id ->
-            val vec = FloatArray(128) { 0f }
+            val vec = FloatArray(EMBEDDING_DIM) { 0f }
             vec[0] = 1.0f
             createEmbeddingRow(id, vec)
         }
@@ -710,7 +711,7 @@ class ScreenshotRepositoryTest {
 
         // 5 negatives with dimension 0 = -1.0f
         val negatives = (6L..10L).map { id ->
-            val vec = FloatArray(128) { 0f }
+            val vec = FloatArray(EMBEDDING_DIM) { 0f }
             vec[0] = -1.0f
             createEmbeddingRow(id, vec)
         }
@@ -730,7 +731,7 @@ class ScreenshotRepositoryTest {
         // 14L: far negative (dim 0 = -2.0f -> p < 0.15, excluded)
         // 20L: near-miss score (dim 0 = -0.1f, but already member -> excluded)
         fun makeCandidate(id: Long, v0: Float): EmbeddingRow {
-            val vec = FloatArray(128) { 0f }
+            val vec = FloatArray(EMBEDDING_DIM) { 0f }
             vec[0] = v0
             return createEmbeddingRow(id, vec)
         }

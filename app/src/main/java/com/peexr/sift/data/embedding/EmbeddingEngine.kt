@@ -68,7 +68,7 @@ fun buildImageInputIds(softTokens: Int): LongArray {
  */
 class EmbeddingEngine(
     private val context: Context,
-    val modelStore: ModelStore,
+    override val modelStore: ModelStore,
     private val tokenizerProvider: suspend () -> GemmaTokenizer = {
         val tokenizerFile = File(modelStore.getModelDir(), "tokenizer.json")
         GemmaTokenizer.getInstance(tokenizerFile)
@@ -77,7 +77,10 @@ class EmbeddingEngine(
     private val useAcceleratedProviders: Boolean = false,
     private val idleReleaseMs: Long = IDLE_RELEASE_MS,
     private val engineScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-) : AutoCloseable {
+) : ScreenshotEmbedder {
+
+    override val modelId: String = MODEL_ID
+    override val usesTokenBudgets: Boolean = true
 
     init {
         require(maxSoftTokens in ImagePatchifier.SUPPORTED_BUDGETS) {
@@ -87,6 +90,7 @@ class EmbeddingEngine(
 
     companion object {
         private const val TAG = "EmbeddingEngine"
+        const val MODEL_ID = "embeddinggemma-2-q4"
         const val IDLE_RELEASE_MS = 60_000L
         const val EMBEDDING_DIM = 128
         const val TEXT_MODEL_FILE = "onnx/model_q4.onnx"
@@ -294,7 +298,7 @@ class EmbeddingEngine(
      * Closes and nulls the vision ONNX session under [inferenceMutex].
      * The next [embedImage] call will reload it transparently.
      */
-    suspend fun releaseVisionSession() {
+    override suspend fun releaseVisionSession() {
         inferenceMutex.withLock {
             val session = synchronized(this@EmbeddingEngine) {
                 val s = visionSession
@@ -363,7 +367,7 @@ class EmbeddingEngine(
      * @return 128-d L2-normalized FloatArray.
      * @throws IllegalStateException if model is not Ready or closed.
      */
-    suspend fun embedText(query: String): FloatArray {
+    override suspend fun embedText(query: String): FloatArray {
         ensureModelReady()
         val fullQuery = GemmaTokenizer.QUERY_PREFIX + query
         val tok = getTokenizer()
@@ -574,6 +578,9 @@ class EmbeddingEngine(
         }
     }
 
+    override suspend fun embedImage(uri: Uri, ocrText: String?): FloatArray? =
+        embedImage(uri, maxSoftTokens = this.maxSoftTokens)
+
     /**
      * Generates a 128-d L2-normalized embedding vector for an image file at [uri].
      *
@@ -582,7 +589,7 @@ class EmbeddingEngine(
      */
     suspend fun embedImage(
         uri: Uri,
-        maxSoftTokens: Int = this.maxSoftTokens
+        maxSoftTokens: Int
     ): FloatArray? = withContext(Dispatchers.IO) {
         require(maxSoftTokens in ImagePatchifier.SUPPORTED_BUDGETS) {
             "Unsupported token budget: $maxSoftTokens. Supported: ${ImagePatchifier.SUPPORTED_BUDGETS}"

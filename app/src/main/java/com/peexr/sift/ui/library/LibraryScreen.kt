@@ -370,7 +370,11 @@ private fun IndexingCard(
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Text(
-                                text = "Needed once for smart search and auto-filling collections",
+                                text = if (indexing.isLocalOnly) {
+                                    "Not installed — developer build: push the files to ${indexing.modelDirPath} with adb"
+                                } else {
+                                    "Needed once for smart search and auto-filling collections"
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                             )
@@ -458,16 +462,18 @@ private fun IndexingCard(
             // Action button
             when (indexing) {
                 is IndexingUi.NeedsModel -> {
-                    Button(
-                        onClick = onDownloadModel,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        modifier = Modifier.align(Alignment.End)
-                    ) {
-                        Text("Download ${indexing.sizeMb} MB")
+                    if (!indexing.isLocalOnly) {
+                        Button(
+                            onClick = onDownloadModel,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier.align(Alignment.End)
+                        ) {
+                            Text("Download ${indexing.sizeMb} MB")
+                        }
                     }
                 }
                 is IndexingUi.ModelFailed -> {

@@ -10,7 +10,7 @@ import kotlin.math.sqrt
  * Compatible with plain JVM unit tests without Android runtime dependencies.
  */
 
-const val EMBEDDING_DIM = 128
+const val EMBEDDING_DIM = 768
 
 /**
  * Decodes a little-endian byte array of size [EMBEDDING_DIM] * 4 into a 128-d [FloatArray].

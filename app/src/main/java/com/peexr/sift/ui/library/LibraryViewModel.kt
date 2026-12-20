@@ -74,7 +74,11 @@ data class LibrarySection(
  */
 sealed interface IndexingUi {
     data object Hidden : IndexingUi
-    data class NeedsModel(val sizeMb: Int = 316) : IndexingUi
+    data class NeedsModel(
+        val sizeMb: Int = 316,
+        val isLocalOnly: Boolean = false,
+        val modelDirPath: String = ""
+    ) : IndexingUi
     data class Downloading(val fraction: Float) : IndexingUi
     data class ModelFailed(val message: String) : IndexingUi
     data class Pending(val remaining: Int, val secondsPerItem: Long = 11L) : IndexingUi
@@ -178,7 +182,10 @@ fun computeIndexingUi(
     countNeeding: Int,
     workInfos: List<WorkInfo>,
     isModelInstalled: Boolean,
-    secondsPerItem: Long = 11L
+    secondsPerItem: Long = 11L,
+    modelSizeMb: Int = 316,
+    isLocalOnly: Boolean = false,
+    modelDirPath: String = ""
 ): IndexingUi {
     val runningWork = workInfos.firstOrNull { it.state == WorkInfo.State.RUNNING }
     if (runningWork != null) {
@@ -207,7 +214,11 @@ fun computeIndexingUi(
             if (isModelInstalled) {
                 if (countNeeding > 0) IndexingUi.Pending(remaining = countNeeding, secondsPerItem = secondsPerItem) else IndexingUi.Hidden
             } else {
-                IndexingUi.NeedsModel(sizeMb = 316)
+                IndexingUi.NeedsModel(
+                    sizeMb = modelSizeMb,
+                    isLocalOnly = isLocalOnly,
+                    modelDirPath = modelDirPath
+                )
             }
         }
         is ModelState.Ready -> {
@@ -264,20 +275,28 @@ class LibraryViewModel(
         repository.countNeedingIndexingFlow,
         WorkManager.getInstance(app).getWorkInfosForUniqueWorkFlow(EmbeddingScheduler.UNIQUE_WORK_NAME)
     ) { modelState, countNeeding, workInfos ->
-        val quality = app.settingsManager.indexingQuality
-        val measured = app.settingsManager.measuredSecPerImageAt280
-        // While the worker runs, trust the budget it reports: re-deriving it here flips at the target boundary.
-        val runningBudget = workInfos.firstOrNull { it.state == androidx.work.WorkInfo.State.RUNNING }
-            ?.progress?.getInt(EmbeddingWorker.KEY_BUDGET, 0)?.takeIf { it > 0 }
-        val budget = runningBudget ?: resolveBudget(quality, measured, countNeeding)
-        val secPerImage = secondsPerImageAt(budget, measured ?: 11.0)
-        val secondsPerItem = Math.round(secPerImage + 1.0).coerceAtLeast(1L)
+        val secondsPerItem = if (app.embeddingEngine.usesTokenBudgets) {
+            val quality = app.settingsManager.indexingQuality
+            val measured = app.settingsManager.measuredSecPerImageAt280
+            // While the worker runs, trust the budget it reports: re-deriving it here flips at the target boundary.
+            val runningBudget = workInfos.firstOrNull { it.state == androidx.work.WorkInfo.State.RUNNING }
+                ?.progress?.getInt(EmbeddingWorker.KEY_BUDGET, 0)?.takeIf { it > 0 }
+            val budget = runningBudget ?: resolveBudget(quality, measured, countNeeding)
+            val secPerImage = secondsPerImageAt(budget, measured ?: 11.0)
+            Math.round(secPerImage + 1.0).coerceAtLeast(1L)
+        } else {
+            2L
+        }
+        val sizeMb = (app.modelStore.totalSizeBytes() / (1024L * 1024L)).toInt().coerceAtLeast(1)
         computeIndexingUi(
             modelState = modelState,
             countNeeding = countNeeding,
             workInfos = workInfos,
             isModelInstalled = app.modelStore.isInstalled(),
-            secondsPerItem = secondsPerItem
+            secondsPerItem = secondsPerItem,
+            modelSizeMb = sizeMb,
+            isLocalOnly = app.modelStore.isLocalOnly,
+            modelDirPath = app.modelStore.getModelDir().absolutePath
         )
     }
 
@@ -403,7 +422,7 @@ class LibraryViewModel(
     fun autoIndexIfNeeded(): Job = viewModelScope.launch(Dispatchers.IO) {
         try {
             val enabled = app.settingsManager.autoIndexNewScreenshots
-            val modelInstalled = app.modelStore.isInstalled()
+            val modelInstalled = app.modelStore.refreshState()
             val pendingCount = repository.countNeedingIndexingFlow.first()
             val workInfos = WorkManager.getInstance(app)
                 .getWorkInfosForUniqueWork(EmbeddingScheduler.UNIQUE_WORK_NAME)

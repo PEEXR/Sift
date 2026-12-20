@@ -297,6 +297,11 @@ fun SettingsScreen(
 
                     val isReady = uiState.isModelInstalled || uiState.modelState is ModelState.Ready
                     val (statusLabel, statusColor) = when {
+                        uiState.isLocalOnlyModel && isReady -> Pair("Ready", MaterialTheme.colorScheme.primary)
+                        uiState.isLocalOnlyModel -> Pair(
+                            "Not installed — developer build: push the files to ${uiState.modelDirPath} with adb",
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         isReady -> Pair("Installed · 316 MB", MaterialTheme.colorScheme.primary)
                         uiState.modelState is ModelState.Downloading -> {
                             val downloading = uiState.modelState as ModelState.Downloading
@@ -345,6 +350,9 @@ fun SettingsScreen(
                                 ) {
                                     Text("Remove model")
                                 }
+                            }
+                            uiState.isLocalOnlyModel -> {
+                                // Local-only developer build: no download button.
                             }
                             uiState.modelState is ModelState.Downloading -> {
                                 CircularProgressIndicator(
@@ -457,118 +465,120 @@ fun SettingsScreen(
                 }
             }
 
-            // Section: Indexing quality
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+            // Section: Indexing quality (EG2 only; hidden for fixed-input models like OmniDeBERTa)
+            if (uiState.showIndexingQuality) {
+                Card(
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "Indexing quality",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    val waitingCount = (uiState.libraryStats.total - uiState.libraryStats.indexed).coerceAtLeast(0)
-                    val measured = uiState.measuredSecPerImageAt280
-
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        val qualities = listOf(
-                            IndexingQuality.AUTO,
-                            IndexingQuality.FAST,
-                            IndexingQuality.BALANCED,
-                            IndexingQuality.BEST
+                        Text(
+                            text = "Indexing quality",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
                         )
 
-                        qualities.forEach { quality ->
-                            val isSelected = uiState.indexingQuality == quality
+                        val waitingCount = (uiState.libraryStats.total - uiState.libraryStats.indexed).coerceAtLeast(0)
+                        val measured = uiState.measuredSecPerImageAt280
 
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.surfaceContainerHighest
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerHigh
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .selectable(
-                                        selected = isSelected,
-                                        role = Role.RadioButton,
-                                        onClick = { onSetIndexingQuality(quality) }
-                                    )
-                            ) {
-                                Row(
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val qualities = listOf(
+                                IndexingQuality.AUTO,
+                                IndexingQuality.FAST,
+                                IndexingQuality.BALANCED,
+                                IndexingQuality.BEST
+                            )
+
+                            qualities.forEach { quality ->
+                                val isSelected = uiState.indexingQuality == quality
+
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.surfaceContainerHighest
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .selectable(
+                                            selected = isSelected,
+                                            role = Role.RadioButton,
+                                            onClick = { onSetIndexingQuality(quality) }
+                                        )
                                 ) {
-                                    RadioButton(
-                                        selected = isSelected,
-                                        onClick = null
-                                    )
-
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Text(
-                                            text = quality.label,
-                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Text(
-                                            text = quality.hint,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        RadioButton(
+                                            selected = isSelected,
+                                            onClick = null
                                         )
 
-                                        if (isSelected) {
-                                            val estimateText = if (measured != null) {
-                                                val budget = if (quality == IndexingQuality.AUTO) {
-                                                    chooseAutoBudget(measured, waitingCount)
-                                                } else {
-                                                    quality.budget ?: 140
-                                                }
-                                                val totalSec = estimateTotalSeconds(budget, measured, waitingCount)
-                                                val eta = formatEta(totalSec)
-                                                val countStr = "$waitingCount waiting screenshot${if (waitingCount == 1) "" else "s"}"
-                                                "${eta.replaceFirstChar { it.uppercase() }} for $countStr at this setting"
-                                            } else {
-                                                "Sift will time the first few screenshots to choose a speed"
-                                            }
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
                                             Text(
-                                                text = estimateText,
-                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(top = 2.dp)
+                                                text = quality.label,
+                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
+                                            Text(
+                                                text = quality.hint,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+
+                                            if (isSelected) {
+                                                val estimateText = if (measured != null) {
+                                                    val budget = if (quality == IndexingQuality.AUTO) {
+                                                        chooseAutoBudget(measured, waitingCount)
+                                                    } else {
+                                                        quality.budget ?: 140
+                                                    }
+                                                    val totalSec = estimateTotalSeconds(budget, measured, waitingCount)
+                                                    val eta = formatEta(totalSec)
+                                                    val countStr = "$waitingCount waiting screenshot${if (waitingCount == 1) "" else "s"}"
+                                                    "${eta.replaceFirstChar { it.uppercase() }} for $countStr at this setting"
+                                                } else {
+                                                    "Sift will time the first few screenshots to choose a speed"
+                                                }
+                                                Text(
+                                                    text = estimateText,
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.padding(top = 2.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
 
-                    Text(
-                        text = "Applies to screenshots indexed from now on.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                        Text(
+                            text = "Applies to screenshots indexed from now on.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 

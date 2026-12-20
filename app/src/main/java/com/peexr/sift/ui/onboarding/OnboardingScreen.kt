@@ -320,7 +320,9 @@ fun OnboardingScreen(
                         onDownloadModel = { app.startModelDownload() },
                         onNext = {
                             nextStep(OnboardingStep.MODEL)?.let { currentStep = it }
-                        }
+                        },
+                        isLocalOnly = app.modelStore.isLocalOnly,
+                        modelDirPath = app.modelStore.getModelDir().absolutePath
                     )
                 }
                 OnboardingStep.COLLECTION -> {
@@ -815,7 +817,9 @@ fun ModelStepContent(
     isInstalled: Boolean,
     onDownloadModel: () -> Unit,
     onNext: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isLocalOnly: Boolean = false,
+    modelDirPath: String = ""
 ) {
     val isReady = isInstalled || modelState is ModelState.Ready
 
@@ -1007,12 +1011,16 @@ fun ModelStepContent(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = "316 MB on-device AI",
+                                    text = if (isLocalOnly) "Developer build model" else "316 MB on-device AI",
                                     style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
                                     color = SiftTheme.extended.displayInk
                                 )
                                 Text(
-                                    text = "Enables multimodal search and automatic collection sorting without the cloud.",
+                                    text = if (isLocalOnly) {
+                                        "Not installed — developer build: push the files to $modelDirPath with adb"
+                                    } else {
+                                        "Enables multimodal search and automatic collection sorting without the cloud."
+                                    },
                                     style = MaterialTheme.typography.bodyMedium,
                                     textAlign = TextAlign.Center,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1099,30 +1107,32 @@ fun ModelStepContent(
                     }
                 }
                 else -> {
-                    Button(
-                        onClick = onDownloadModel,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    if (!isLocalOnly) {
+                        Button(
+                            onClick = onDownloadModel,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Download,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = "Download 316 MB",
-                                style = MaterialTheme.typography.titleMedium
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "Download 316 MB",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                            }
                         }
                     }
                     TextButton(
@@ -1131,7 +1141,7 @@ fun ModelStepContent(
                         modifier = Modifier.height(48.dp)
                     ) {
                         Text(
-                            text = "Not now",
+                            text = if (isLocalOnly) "Continue" else "Not now",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

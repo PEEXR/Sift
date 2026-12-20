@@ -25,6 +25,10 @@ class ModelDownloader(
                 }
 
                 val manifest = modelStore.manifest
+                if (modelStore.isLocalOnly || manifest.any { it.url.isBlank() }) {
+                    modelStore.updateState(ModelState.NotInstalled)
+                    return@withContext
+                }
                 var totalBytes = manifest.sumOf { it.sizeBytes }
                 var downloadedBytes = 0L
 

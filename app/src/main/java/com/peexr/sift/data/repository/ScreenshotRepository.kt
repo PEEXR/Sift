@@ -15,9 +15,9 @@ import com.peexr.sift.data.collections.ClassifierModel
 import com.peexr.sift.data.collections.CollectionClassifier
 import com.peexr.sift.data.collections.CollectionMatcher
 import com.peexr.sift.data.collections.probability
-import com.peexr.sift.data.embedding.EmbeddingEngine
 import com.peexr.sift.data.embedding.ModelState
 import com.peexr.sift.data.embedding.ModelStore
+import com.peexr.sift.data.embedding.ScreenshotEmbedder
 import com.peexr.sift.data.local.AppDatabase
 import com.peexr.sift.data.local.CollectionEntity
 import com.peexr.sift.data.local.CollectionMemberRow
@@ -89,7 +89,7 @@ class ScreenshotRepository(
     private val perceptionEngine: PerceptionEngine,
     private val jevApiClient: JevApiClient,
     private val modelStoreProvider: () -> ModelStore? = { (context.applicationContext as? SiftApplication)?.modelStore },
-    private val embeddingEngineProvider: () -> EmbeddingEngine? = { (context.applicationContext as? SiftApplication)?.embeddingEngine },
+    private val embeddingEngineProvider: () -> ScreenshotEmbedder? = { (context.applicationContext as? SiftApplication)?.embeddingEngine },
     private val zThresholdProvider: () -> Float = { CollectionMatcher.DEFAULT_Z_THRESHOLD },
     private val sensitivityProvider: () -> AutoFillSensitivity = {
         (context.applicationContext as? SiftApplication)?.settingsManager?.autoFillSensitivity
@@ -104,17 +104,24 @@ class ScreenshotRepository(
     private val contentResolver: ContentResolver = context.contentResolver
 
     private val textEmbeddingCacheMutex = Mutex()
-    private val textEmbeddingCache = mutableMapOf<String, FloatArray>()
+    private val textEmbeddingCache = mutableMapOf<Pair<String, String>, FloatArray>()
 
-    private suspend fun getOrEmbedText(engine: EmbeddingEngine, text: String): FloatArray {
+    private suspend fun getOrEmbedText(engine: ScreenshotEmbedder, text: String): FloatArray {
+        val cacheKey = engine.modelId to text
         textEmbeddingCacheMutex.withLock {
-            textEmbeddingCache[text]?.let { return it }
+            textEmbeddingCache[cacheKey]?.let { return it }
         }
         val vector = engine.embedText(text)
         textEmbeddingCacheMutex.withLock {
-            textEmbeddingCache[text] = vector
+            textEmbeddingCache[cacheKey] = vector
         }
         return vector
+    }
+
+    suspend fun clearTextEmbeddingCache() {
+        textEmbeddingCacheMutex.withLock {
+            textEmbeddingCache.clear()
+        }
     }
 
     // Lightweight flow of library screenshot items (no collections, no OCR)
@@ -394,7 +401,7 @@ class ScreenshotRepository(
         val positiveVectors = keptRows.mapNotNull { row ->
             candidateVectorMap[row.id] ?: try {
                 val vec = row.embedding.toFloatArray()
-                if (vec.size == 128) vec else null
+                if (vec.size == EMBEDDING_DIM) vec else null
             } catch (_: Exception) { null }
         }
 
@@ -417,7 +424,7 @@ class ScreenshotRepository(
             if (negativeIds.add(row.id)) {
                 val vec = candidateVectorMap[row.id] ?: try {
                     val v = row.embedding.toFloatArray()
-                    if (v.size == 128) v else null
+                    if (v.size == EMBEDDING_DIM) v else null
                 } catch (_: Exception) { null }
                 if (vec != null) negativeVectors.add(vec)
             }
@@ -427,7 +434,7 @@ class ScreenshotRepository(
             if (negativeIds.add(row.id)) {
                 val vec = candidateVectorMap[row.id] ?: try {
                     val v = row.embedding.toFloatArray()
-                    if (v.size == 128) v else null
+                    if (v.size == EMBEDDING_DIM) v else null
                 } catch (_: Exception) { null }
                 if (vec != null) negativeVectors.add(vec)
             }
@@ -524,7 +531,7 @@ class ScreenshotRepository(
                 for (row in rawEmbeddings) {
                     try {
                         val vec = row.embedding.toFloatArray()
-                        if (vec.size == 128) {
+                        if (vec.size == EMBEDDING_DIM) {
                             candidateScreenshots.add(Pair(row.id, vec))
                             candidateVectorMap[row.id] = vec
                         }
@@ -582,13 +589,13 @@ class ScreenshotRepository(
                         val keptVectors = keptRows.mapNotNull { row ->
                             try {
                                 val vec = row.embedding.toFloatArray()
-                                if (vec.size == 128) vec else null
+                                if (vec.size == EMBEDDING_DIM) vec else null
                             } catch (_: Exception) { null }
                         }
                         val excludedVectors = excludedRows.mapNotNull { row ->
                             try {
                                 val vec = row.embedding.toFloatArray()
-                                if (vec.size == 128) vec else null
+                                if (vec.size == EMBEDDING_DIM) vec else null
                             } catch (_: Exception) { null }
                         }
 
@@ -730,7 +737,7 @@ class ScreenshotRepository(
         for (row in dbData.rawEmbeddings) {
             try {
                 val vec = row.embedding.toFloatArray()
-                if (vec.size == 128) {
+                if (vec.size == EMBEDDING_DIM) {
                     candidateScreenshots.add(Pair(row.id, vec))
                     candidateVectorMap[row.id] = vec
                 }
@@ -1174,7 +1181,7 @@ class ScreenshotRepository(
             val b64 = row.embedding?.let { bytes ->
                 try {
                     val floats = bytes.toFloatArray()
-                    if (floats.size == 128) embeddingToBase64(floats) else null
+                    if (floats.size == EMBEDDING_DIM) embeddingToBase64(floats) else null
                 } catch (_: Exception) {
                     null
                 }
