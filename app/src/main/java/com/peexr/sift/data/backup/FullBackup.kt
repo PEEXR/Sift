@@ -1,5 +1,7 @@
 package com.peexr.sift.data.backup
 
+import com.peexr.sift.data.search.EMBEDDING_DIM
+
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -111,8 +113,8 @@ fun backupReminderText(
  * @throws IllegalArgumentException if size is not 128 or contains non-finite values.
  */
 fun embeddingToBase64(floats: FloatArray): String {
-    require(floats.size == 128) { "Expected 128 floats, got ${floats.size}" }
-    val bb = ByteBuffer.allocate(128 * 4).order(ByteOrder.LITTLE_ENDIAN)
+    require(floats.size == EMBEDDING_DIM) { "Expected $EMBEDDING_DIM floats, got ${floats.size}" }
+    val bb = ByteBuffer.allocate(EMBEDDING_DIM * 4).order(ByteOrder.LITTLE_ENDIAN)
     for (f in floats) {
         require(f.isFinite()) { "Embedding contains non-finite float: $f" }
         bb.putFloat(f)
@@ -121,16 +123,16 @@ fun embeddingToBase64(floats: FloatArray): String {
 }
 
 /**
- * Decodes little-endian Base64 into a 128-float array.
- * Returns null unless input produces exactly 128 finite floats.
+ * Decodes little-endian Base64 into an [EMBEDDING_DIM]-float array.
+ * Returns null unless input produces exactly [EMBEDDING_DIM] finite floats.
  */
 fun embeddingFromBase64(b64: String): FloatArray? {
     return try {
         val bytes = Base64.getDecoder().decode(b64.trim())
-        if (bytes.size != 128 * 4) return null
+        if (bytes.size != EMBEDDING_DIM * 4) return null
         val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        val floats = FloatArray(128)
-        for (i in 0 until 128) {
+        val floats = FloatArray(EMBEDDING_DIM)
+        for (i in 0 until EMBEDDING_DIM) {
             val f = bb.getFloat()
             if (!f.isFinite()) return null
             floats[i] = f

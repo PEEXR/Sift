@@ -24,4 +24,15 @@ CLAUDE.md
 .venv
 
 tools/phase0/llamacpp/
+tools/phase0/llamacpp-prism/
+tools/phase0/sys1/sift-sys1-android
+tools/phase0/sys1/sift-sys1-pc
+tools/finetune/data/
+tools/finetune/runs/
+tools/finetune/review/
+tools/finetune/score_local/models/
+tools/finetune/score_local/cache/
+tools/finetune/score_local/*.log
+__pycache__/
+*.pyc
 comparisons.md

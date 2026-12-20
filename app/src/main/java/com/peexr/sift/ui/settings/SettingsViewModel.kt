@@ -43,6 +43,9 @@ data class RestoreConfirmDialogState(
 data class SettingsUiState(
     val modelState: ModelState = ModelState.NotInstalled,
     val isModelInstalled: Boolean = false,
+    val isLocalOnlyModel: Boolean = false,
+    val modelDirPath: String = "",
+    val showIndexingQuality: Boolean = true,
     val autoIndexNewScreenshots: Boolean = true,
     val libraryStats: LibraryStats = LibraryStats(total = 0, indexed = 0),
     val autoFillSensitivity: AutoFillSensitivity = AutoFillSensitivity.BALANCED,
@@ -63,6 +66,9 @@ class SettingsViewModel(
         SettingsUiState(
             modelState = app.modelStore.state.value,
             isModelInstalled = app.modelStore.isInstalled(),
+            isLocalOnlyModel = app.modelStore.isLocalOnly,
+            modelDirPath = app.modelStore.getModelDir().absolutePath,
+            showIndexingQuality = app.embeddingEngine.usesTokenBudgets,
             autoIndexNewScreenshots = app.settingsManager.autoIndexNewScreenshots,
             autoFillSensitivity = app.settingsManager.autoFillSensitivity,
             indexingQuality = app.settingsManager.indexingQuality,
@@ -93,6 +99,8 @@ class SettingsViewModel(
     fun refreshStats() {
         viewModelScope.launch {
             try {
+                val installed = app.modelStore.refreshState()
+                val modelState = app.modelStore.state.value
                 val stats = repository.libraryStats()
                 val measured = app.settingsManager.measuredSecPerImageAt280
                 val lastBackup = app.settingsManager.lastBackupEpochSec
@@ -100,6 +108,8 @@ class SettingsViewModel(
                 val reminder = backupReminderText(lastBackup, now, stats.indexed)
                 _uiState.update {
                     it.copy(
+                        modelState = modelState,
+                        isModelInstalled = installed,
                         libraryStats = stats,
                         measuredSecPerImageAt280 = measured,
                         lastBackupEpochSec = lastBackup,

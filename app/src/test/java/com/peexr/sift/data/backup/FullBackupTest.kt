@@ -1,5 +1,7 @@
 package com.peexr.sift.data.backup
 
+import com.peexr.sift.data.search.EMBEDDING_DIM
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -14,7 +16,7 @@ class FullBackupTest {
 
     @Test
     fun roundTrip_gzipped_encodesAndDecodesCorrectly() {
-        val originalFloats = FloatArray(128) { i -> (i * 0.05f) - 3.2f }
+        val originalFloats = FloatArray(EMBEDDING_DIM) { i -> (i * 0.05f) - 3.2f }
         val embeddingB64 = embeddingToBase64(originalFloats)
 
         val original = FullBackup(
@@ -68,7 +70,7 @@ class FullBackupTest {
 
     @Test
     fun roundTrip_plainJson_decodesCorrectly() {
-        val originalFloats = FloatArray(128) { i -> i * 0.1f }
+        val originalFloats = FloatArray(EMBEDDING_DIM) { i -> i * 0.1f }
         val original = FullBackup(
             version = 1,
             createdAtEpochSec = 1700000000L,
@@ -114,13 +116,13 @@ class FullBackupTest {
 
     @Test
     fun embeddingBase64_roundTrip() {
-        val floats = FloatArray(128) { i -> (i * 0.25f) - 16.0f }
+        val floats = FloatArray(EMBEDDING_DIM) { i -> (i * 0.25f) - 16.0f }
         val b64 = embeddingToBase64(floats)
         val decoded = embeddingFromBase64(b64)
 
         assertNotNull("Decoded float array should not be null", decoded)
-        assertEquals(128, decoded!!.size)
-        for (i in 0 until 128) {
+        assertEquals(EMBEDDING_DIM, decoded!!.size)
+        for (i in 0 until EMBEDDING_DIM) {
             assertEquals(floats[i], decoded[i], 1e-6f)
         }
     }
@@ -156,14 +158,14 @@ class FullBackupTest {
 
     @Test
     fun embeddingBase64_rejectsNaNAndInfinity() {
-        val nanArray = FloatArray(128) { 1.0f }
+        val nanArray = FloatArray(EMBEDDING_DIM) { 1.0f }
         nanArray[42] = Float.NaN
         try {
             embeddingToBase64(nanArray)
             fail("Expected IllegalArgumentException for Float.NaN")
         } catch (_: IllegalArgumentException) {}
 
-        val infArray = FloatArray(128) { 1.0f }
+        val infArray = FloatArray(EMBEDDING_DIM) { 1.0f }
         infArray[10] = Float.POSITIVE_INFINITY
         try {
             embeddingToBase64(infArray)
@@ -171,16 +173,16 @@ class FullBackupTest {
         } catch (_: IllegalArgumentException) {}
 
         // Manually build Base64 with NaN float
-        val bb = ByteBuffer.allocate(128 * 4).order(ByteOrder.LITTLE_ENDIAN)
-        for (i in 0 until 128) {
+        val bb = ByteBuffer.allocate(EMBEDDING_DIM * 4).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until EMBEDDING_DIM) {
             bb.putFloat(if (i == 5) Float.NaN else 1.0f)
         }
         val nanB64 = Base64.getEncoder().encodeToString(bb.array())
         assertNull("Decode should return null when containing Float.NaN", embeddingFromBase64(nanB64))
 
         // Manually build Base64 with negative infinity float
-        val bbInf = ByteBuffer.allocate(128 * 4).order(ByteOrder.LITTLE_ENDIAN)
-        for (i in 0 until 128) {
+        val bbInf = ByteBuffer.allocate(EMBEDDING_DIM * 4).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until EMBEDDING_DIM) {
             bbInf.putFloat(if (i == 7) Float.NEGATIVE_INFINITY else 1.0f)
         }
         val infB64 = Base64.getEncoder().encodeToString(bbInf.array())

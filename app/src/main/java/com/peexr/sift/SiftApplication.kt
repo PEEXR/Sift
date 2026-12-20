@@ -3,10 +3,13 @@ package com.peexr.sift
 import android.app.Application
 import android.util.Log
 import com.peexr.sift.data.api.JevApiClient
-import com.peexr.sift.data.embedding.EmbeddingEngine
 import com.peexr.sift.data.embedding.EmbeddingScheduler
 import com.peexr.sift.data.embedding.ModelDownloader
 import com.peexr.sift.data.embedding.ModelStore
+import com.peexr.sift.data.embedding.OmniDebertaEngine
+import com.peexr.sift.data.embedding.ScreenshotEmbedder
+import com.peexr.sift.data.embedding.shouldInvalidateEmbeddings
+import com.peexr.sift.data.embedding.syncEmbeddingModelId
 import com.peexr.sift.data.local.AppDatabase
 import com.peexr.sift.data.local.SettingsManager
 import com.peexr.sift.data.perception.PerceptionEngine
@@ -17,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 
 class SiftApplication : Application() {
@@ -34,6 +38,9 @@ class SiftApplication : Application() {
     private var downloadJob: Job? = null
 
     fun startModelDownload() {
+        if (modelStore.isLocalOnly || modelStore.manifest.any { it.url.isBlank() }) {
+            return
+        }
         synchronized(this) {
             if (downloadJob?.isActive == true) return
             downloadJob = appScope.launch {
@@ -64,13 +71,13 @@ class SiftApplication : Application() {
         private set
 
     val modelStore: ModelStore by lazy {
-        ModelStore(this)
+        ModelStore.forOmniC2(this)
     }
 
-    private val _embeddingEngine = lazy {
-        EmbeddingEngine(this, modelStore)
+    private val _embeddingEngine = lazy<ScreenshotEmbedder> {
+        OmniDebertaEngine(this, modelStore)
     }
-    val embeddingEngine: EmbeddingEngine
+    val embeddingEngine: ScreenshotEmbedder
         get() = _embeddingEngine.value
 
     override fun onCreate() {
@@ -91,6 +98,24 @@ class SiftApplication : Application() {
             jevApiClient = jevApiClient,
             zThresholdProvider = { settingsManager.autoFillSensitivity.zThreshold }
         )
+
+        val activeModelId = embeddingEngine.modelId
+        if (shouldInvalidateEmbeddings(settingsManager.embeddingModelId, activeModelId)) {
+            runBlocking(Dispatchers.IO) {
+                syncEmbeddingModelId(
+                    storedModelId = settingsManager.embeddingModelId,
+                    activeModelId = activeModelId,
+                    onInvalidate = {
+                        database.screenshotDao().clearAllEmbeddings()
+                        database.screenshotDao().clearAllAutoMemberships()
+                        repository.clearTextEmbeddingCache()
+                    },
+                    onStoreModelId = { id ->
+                        settingsManager.embeddingModelId = id
+                    }
+                )
+            }
+        }
 
         EmbeddingScheduler.enqueueIndexing(this)
         EmbeddingScheduler.syncAutoIndexSchedule(this, settingsManager.autoIndexNewScreenshots)

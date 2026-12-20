@@ -64,6 +64,16 @@ class SettingsManager(context: Context) {
         get() = prefs.getBoolean("onboarding_done", false)
         set(value) = prefs.edit().putBoolean("onboarding_done", value).apply()
 
+    var embeddingModelId: String?
+        get() = prefs.getString("embedding_model_id", null)
+        set(value) {
+            if (value != null) {
+                prefs.edit().putString("embedding_model_id", value).apply()
+            } else {
+                prefs.edit().remove("embedding_model_id").apply()
+            }
+        }
+
     var lastBackupEpochSec: Long?
         get() {
             if (!prefs.contains("last_backup_epoch_sec")) return null
