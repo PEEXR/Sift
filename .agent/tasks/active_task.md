@@ -1,42 +1,72 @@
-# Active Task Specification — Phase 2: EmbeddingGemma 2 (ONNX) Integration
+# Active Task: replace EmbeddingGemma 2 with OmniDeBERTa (fine-tuned "c2", image + OCR) in the app
 
-Source RFC: `docs/RFC_LOCAL_AI_STACK.md` (Phase 2, adapted: **ONNX Runtime instead of LiteRT**, **model downloaded on demand**, **audio encoder excluded**). Do NOT touch Phase 3/4 (no Laya, no Jev changes, no CleanupScreen/UI changes). Do NOT commit; the orchestrator reviews and commits.
+Do NOT commit. Do NOT add Claude/AI attribution anywhere. The orchestrator reviews the diff, builds and tests on the phone.
 
-**STATUS: Phase 2 and UI stages 1-2 are committed. Ignore the BACKGROUND REFERENCE sections at the bottom of this file.**
+## Why
+Offline tests on 962 real screenshots: our fine-tuned OmniDeBERTa-300M "c2" (int8 ONNX) scores 0.642 / 0.668 macro-F1 for collections vs EmbeddingGemma 2 (EG2, current app embedder) 0.611 / 0.651. c2 embeds the screenshot **together with its OCR text** (ML Kit text the app already extracts) in one pass.
 
-**EXECUTION RULE (hard): Do NOT run Gradle, adb, tests, or ANY long-running/background command. Only read files and edit/create files. The orchestrator builds and tests. Finish your turn promptly with a summary.**
+## Scope
+Replace EG2 as the app's embedder for **all three uses**: screenshot vectors (`EmbeddingWorker` → `embedImage`), search queries (`ScreenshotRepository` → `embedText`, line ~905) and collection-name/description vectors (`ScreenshotRepository.getOrEmbedText`, line ~113, used by `CollectionMatcher`). Keep the EG2 classes in the codebase (unused) so we can switch back; do not delete them.
 
-## THIS DISPATCH = Stage 15: full in-app Backup & Restore (user feature)
+Read first: `app/src/main/java/com/peexr/sift/data/embedding/` (EmbeddingEngine.kt, ModelStore.kt, ModelDownloader.kt, EmbeddingWorker.kt, GemmaTokenizer.kt, ImagePatchifier.kt, IndexingQuality.kt), `SiftApplication.kt`, `data/repository/ScreenshotRepository.kt`, `data/collections/`, `ui/settings/SettingsScreen.kt` (+ its ViewModel), `app/src/debug/java/com/peexr/sift/debug/DebugCommandReceiver.kt` and `OmniBench.kt` (already runs OmniDeBERTa ONNX on device; reuse its patterns).
 
-Why: the app's data (OCR text, embeddings, collections, memberships, settings) lives only in the app's private storage (`android:allowBackup="false"`), so an uninstall/clear-data/new phone loses hours of indexing. Add a user-facing full backup to a file the user chooses (Storage Access Framework), and a restore that re-attaches it to the current library. The model files are NOT backed up (they re-download). Nothing is uploaded by the app.
+## 1. Common interface
+Introduce `interface ScreenshotEmbedder : AutoCloseable` in `data/embedding/` with:
+- `suspend fun embedText(query: String): FloatArray` — 128-d, L2-normalized.
+- `suspend fun embedImage(uri: Uri, ocrText: String?): FloatArray?` — 128-d, L2-normalized; null if the image cannot be decoded.
+- `val modelId: String`, `val modelStore` (state flow for Settings), `suspend fun releaseVisionSession()` (or a generic release; keep what EmbeddingWorker needs).
+Make the existing EG2 `EmbeddingEngine` implement it (its `embedImage(uri, ocrText)` ignores OCR and uses its configured budget). Switch all callers (SiftApplication, EmbeddingWorker, ScreenshotRepository, Settings, debug code) to the interface. `SiftApplication` constructs the **OmniDeBERTa** engine.
 
-Read FIRST: `data/backup/CollectionsBackup.kt` (existing collections-only JSON backup + `matchRefs`, kotlinx.serialization), `data/repository/ScreenshotRepository.kt` (`exportCollections`, `importCollections`, `reindexEverything`, `libraryStats`), `data/local/Entities.kt` + `ScreenshotDao.kt` (ScreenshotEntity columns: ocrText, visualLabels, embedding BLOB, isProcessed...; CollectionEntity; ScreenshotCollectionCrossRef with source/score), `data/local/SettingsManager.kt`, `ui/settings/SettingsScreen.kt` + `SettingsViewModel.kt`, `data/embedding/IndexingQuality.kt`. Do NOT change build files/dependencies, DB schema/version, `allowBackup`, or any Jev code.
+## 2. `OmniDebertaEngine` (new, `data/embedding/OmniDebertaEngine.kt`)
+Model files (local only for now — no download URL yet):
+- Directory: `context.getExternalFilesDir("models")/omnideberta-c2/` (so it can be filled with `adb push`).
+- `c2_vision_quantized.onnx` — 266347660 bytes, SHA-256 `790FF955AE07C85CFC029E81B8577BAB7FD306C2C117C2C13C198536E766E36A`
+- `tokenizer.json` — 8334337 bytes, SHA-256 `40284989E6559AD3AA9949AADEC041FDB5AFED85C75020D646FAC2869E9432E7`
+- `modelId = "omnideberta-c2-pilot-int8"`.
+Provide an Omni `ModelStore` variant (or parameterize ModelStore by directory + manifest) whose `isInstalled()` checks presence + size. URL fields empty: the downloader must not attempt a download for this manifest; Settings shows the model as "Not installed — developer build: push the files to <dir> with adb" instead of a download button, and "Ready" when present.
 
-### 1. Format (pure, JVM-tested) — new `data/backup/FullBackup.kt`
-- Single JSON document (kotlinx.serialization), optionally GZIP-compressed on disk (write with `GZIPOutputStream`; detect on read by the gzip magic bytes 0x1F 0x8B so both plain and gzipped files restore). Suggested default file name `sift-backup-YYYY-MM-DD.json.gz`, MIME `application/gzip` for create (accept `application/gzip`, `application/json`, `*/*` on open).
-- `FullBackup(version: Int = 1, createdAtEpochSec: Long, appVersion: String, settings: BackupSettings, collections: List<FullCollection>, screenshots: List<FullScreenshot>)`.
-  - `BackupSettings(autoFillSensitivity: String, indexingQuality: String, autoIndexNewScreenshots: Boolean, measuredSecPerImageAt280: Double?)` (strings are enum names; unknown names fall back to defaults when restoring).
-  - `FullCollection(key: String /* stable id inside the file */, name, description, colorHex, autoFill: Boolean)`.
-  - `FullScreenshot(displayName: String, dateAdded: Long, sizeBytes: Long, ocrText: String, visualLabels: String, isProcessed: Boolean, embeddingB64: String? /* 128 floats, little-endian, Base64 NO_WRAP via java.util.Base64 */, memberships: List<FullMembership>)` and `FullMembership(collectionKey: String, source: String /* AUTO | MANUAL | EXCLUDED */, score: Float?)`.
-- Functions: `encodeFullBackup(b: FullBackup): ByteArray` (gzipped), `decodeFullBackup(bytes: ByteArray): Result<FullBackup>` (failure for malformed JSON/gzip or `version > 1`; ignore unknown keys; fail with a clear message "That file isn't a Sift backup"), `embeddingToBase64(FloatArray): String` and `embeddingFromBase64(String): FloatArray?` (null unless exactly 128 finite floats), and `fun restoreMatches(refs: List<RefKey(displayName,dateAdded,sizeBytes)>, candidates: List<Candidate(id, displayName, dateAdded, sizeBytes)>): List<Long?>` — for each backup screenshot the id of the matching current screenshot (exact triple; if several candidates have the same triple, hand them out in order so duplicates map one-to-one; no match -> null).
-- Tests `app/src/test/java/com/peexr/sift/data/backup/FullBackupTest.kt`: round-trip (incl. gzip and plain), embedding base64 round trip + rejects wrong length/NaN, malformed/newer version, unknown keys ignored, `restoreMatches` (exact, missing, duplicates one-to-one).
+ONNX graph: inputs `input_ids` int64 [1, L], `attention_mask` int64 [1, L], `pixel_values` float32 [images, 3, 256, 256]; output `sentence_embedding` float32 [1, 768]. Final vector: first 128 dims then L2-normalize (reuse `truncateAndNormalize`).
 
-### 2. Repository (IO; dispatchers as appropriate)
-- `suspend fun createFullBackup(appVersion: String, settings: BackupSettings): ByteArray`: read screenshots, collections and memberships with a SMALL number of queries (no per-row queries; add DAO queries such as `getAllForBackup()` returning a query-result class with only the needed columns, and `getAllMemberships()`), build the model, encode. Memory: stream or build in chunks if easy, but ~2,500 screenshots (≈ 3 MB JSON) in memory is acceptable.
-- `suspend fun restoreFullBackup(bytes: ByteArray): Result<RestoreSummary>`: decode; load current screenshots' (id, displayName, dateAdded, sizeBytes) lightweight rows; `restoreMatches`; in ONE Room transaction (add a DAO `@Transaction` method or use `database.withTransaction`): for matched screenshots set `ocrText`, `visualLabels`, `isProcessed` and `embedding` ONLY WHEN the current row has no embedding / is not processed (never overwrite newer on-device work); create collections that do not already exist by case-insensitive name (reuse the existing collection when the name matches), and upsert memberships for matched screenshots with the saved `source`/`score` (never downgrade an existing MANUAL/EXCLUDED to AUTO). Return `RestoreSummary(screenshotsMatched, screenshotsUnmatched, embeddingsRestored, collectionsCreated, collectionsReused, membershipsApplied)`. Do not trigger auto-fill or indexing inside the restore; the caller does (below). FTS must stay consistent: verify whether the FTS5 table is kept in sync by triggers on UPDATE (it is, if `updatePerception` already works that way) — use the same update path/triggers and say in your summary how you verified it.
-- Settings restore is applied by the ViewModel (not the repository): set `autoFillSensitivity`, `indexingQuality`, `autoIndexNewScreenshots`, and `measuredSecPerImageAt280` only if the device has none yet (a measurement from another device must not override this device's own).
+**Image + OCR embedding** (must match `tools/finetune/score_local/score_candidates.py`, which produced the scores above):
+- Pixels: decode the screenshot to ARGB_8888, resize to exactly 256×256 (ignore aspect ratio), RGB channels, value `(v / 255 − 0.5) / 0.5`, CHW layout, `pixel_values` shape [1,3,256,256]. The reference uses PIL LANCZOS; approximate with good downsampling: decode with `inSampleSize` (largest power of two keeping both sides ≥ 512), then repeatedly halve with `Bitmap.createScaledBitmap(..., filter = true)` while both sides ≥ 2×256, then one final filtered scale to 256×256. Keep the pixel→float conversion in a pure function (IntArray ARGB → FloatArray) so it is unit-testable.
+- OCR text: `ocrText` collapsed with regex `\s+` → single space, trimmed; if empty → no OCR tokens. Tokenize **without** special tokens and keep the first **256** ids.
+- `input_ids` = `[1, 128009, 128001] + [128011] × 256 + [128002] + ocrIds + [2]`; `attention_mask` = all ones, same length.
 
-### 3. UI (Settings screen)
-- In the existing "Collections" section keep the collections-only export/import. Add a NEW card "Backup" at the top of the Indexing/Collections area (choose a sensible position, e.g. between Indexing and Collections): title "Backup", body "Save your index, collections and settings to a file. Restore it after reinstalling or on a new phone — no re-indexing needed. The smart-search model isn't included.", two buttons "Back up now" (`ActivityResultContracts.CreateDocument("application/gzip")`, name `sift-backup-<date>.json.gz`) and "Restore backup" (`OpenDocument` for `application/gzip`, `application/json`, `*/*`). Show "Last backup: <date>" (store `lastBackupEpochSec` in `SettingsManager`) and a calm warning line when there has been no backup, or the last backup is older than 30 days AND at least 100 screenshots are indexed: "No recent backup. Indexing took a while — keep a copy." (pure function `backupReminderText(lastBackupEpochSec: Long?, nowEpochSec: Long, indexedCount: Int): String?`, unit-tested).
-- Restore flow: after picking a file show a confirmation dialog summarising what it contains ("N screenshots, M collections, saved <date>") — decode first, then confirm; on confirm run the restore, then call `refreshAutoCollections()` once in `appScope` is NOT needed (memberships are restored as saved) — instead enqueue indexing via the existing auto-index path so any screenshots without an embedding get indexed (`EmbeddingScheduler.enqueueIndexingNow(app, replace = false)` only when pending > 0 and the model is installed). Show a result snackbar: "Restored 2,310 screenshots, 2 collections. 44 screenshots in the backup weren't found on this phone." Errors: "That file isn't a Sift backup" / "Couldn't read that file".
-- Do the file read/write on `Dispatchers.IO` via `contentResolver.openInputStream/openOutputStream`; never block the main thread; show a `LoadingIndicator` while working; disable the buttons while busy.
-- Theme tokens only; every control has a content description; stateless composables; update `SettingsScreenTest` only if signatures change (androidTest must still compile: `./gradlew assembleDebugAndroidTest`).
+**Text embedding** (search queries and collection names):
+- Text = `"task: search result | query: " + query`; tokenize **with** special tokens (`[CLS]`=1 … `[SEP]`=2, i.e. the tokenizer's post-processor); cap at 512 ids (keep `[SEP]` last).
+- Run the **same** ONNX session with **zero images**: `pixel_values` shape [0, 3, 256, 256] (empty float tensor). Verified on PC: this works and gives the text embedding.
 
-### 4. Docs
-- Add a short "Backup & restore" paragraph to `docs/ARCHITECTURE_SIFT_ANDROID.md` (format, what is/ isn't included, matching rule, privacy: user-chosen location, nothing uploaded by the app).
+Sessions: one OrtSession, CPU, `intraOpNumThreads = min(4, cores)`, lazy load on IO, Mutex around inference, idle release after 60 s like EG2 (reuse `IdleReleaseTimer`).
 
-### Constraints
-- Never swallow `CancellationException`; no new dependencies; existing tests keep passing. Do NOT run Gradle or any command. Do not commit. Finish promptly with a summary listing every file touched and any deviation.
+## 3. `OmniTokenizer` (new, Kotlin, no native deps)
+Port of the HF `tokenizers` pipeline in this tokenizer.json (inspect it; streaming-parse like GemmaTokenizer does — the file is 8 MB, 128k vocab):
+- Normalizer: Sequence[ Replace regex `\s{2,}|[\n\r\t]` → `" "`, NFC, Strip right ].
+- Pre-tokenizer: Metaspace (replacement `▁`, prepend_scheme `always`, split = true): split on spaces, each word prefixed with `▁`.
+- Model: **Unigram** (vocab = list of [piece, logprob]), `unk_id` = 3, `byte_fallback` = false. Viterbi segmentation per pre-token maximizing total log-prob; characters not coverable by any piece become `[UNK]` (3); consecutive unknowns merge into a single `[UNK]` as HF does (check HF Unigram semantics and match the fixtures).
+- Added/special tokens from `added_tokens` (`[PAD]`0 `[CLS]`1 `[SEP]`2 `[UNK]`3 `[MASK]`128000, `[IMG]`128001, `[/IMG]`128002, …): match them atomically in input text exactly as HF does (see fixture "[CLS] literal special [SEP] text").
+- Post-processor (only when `addSpecial = true`): `[CLS] A [SEP]`.
+- API: `encode(text: String, addSpecial: Boolean): IntArray`.
+- **Acceptance:** `app/src/test/resources/omni_tokenizer_fixtures.json` lists strings with the exact expected `ids_no_special` and `ids_with_special` from the reference implementation. A JVM unit test must match **all** fixtures exactly. The test loads the tokenizer from `../tools/finetune/score_local/models/tokenizer.json` relative to the `app/` module dir (resolve robustly from the project root); if the file is missing, skip with `Assume`. Do not copy the 8 MB file into the repo.
 
----
+## 4. Worker pipeline
+`EmbeddingWorker.processItem` already runs ML Kit OCR before embedding. Pass the OCR text to `embedImage(uri, ocrText)`: use the perception result just computed, otherwise the screenshot's stored OCR text from the DB (add/extend a DAO query if `IndexingRow` lacks it). If OCR failed, embed with `ocrText = null`.
+The EG2 token-budget / calibration / IndexingQuality logic does not apply to OmniDeBERTa (fixed 256×256 input): bypass it when the active embedder is Omni (keep the timing log), and hide the indexing-quality section in Settings when Omni is active. Do not delete IndexingQuality code.
 
+## 5. Re-index on model change
+Stored embeddings from EG2 are incompatible. Add `embeddingModelId` to `SettingsManager`. At app start (before indexing is scheduled), if the stored id ≠ the active embedder's `modelId`: set `embedding = NULL` for all screenshots (new DAO query), clear any persisted embedding-derived state (check `data/collections/` and the repository for persisted classifier weights / cached collection vectors / background vectors and invalidate them; in-memory caches like `textEmbeddingCache` must not survive a model switch), store the new id, and let the existing indexing flow re-embed. Keep the logic in a small pure/testable function.
+
+## 6. Debug command for parity checking
+In `DebugCommandReceiver` add command `omni_dump` (extras: `n` = max screenshots, default all): for each screenshot (DB order), compute the Omni embedding exactly as the worker does (same OCR source) but write the **full 768-d L2-normalized** vector (before truncation) plus `displayName`, OCR char count and seconds as one JSON line to `getExternalFilesDir("bench")/omni_dump.jsonl`; log `OMNI_DUMP done n=…` at the end. Expose a way to get the full vector from the engine (e.g. internal `embedImageFull`).
+
+## 7. Tests (JVM, `app/src/test/...`)
+- OmniTokenizer fixtures (above).
+- `buildOmniImageInputIds(ocrIds)` layout incl. empty OCR and the 256 cap.
+- OCR text normalization (whitespace collapse, trim, empty).
+- Pixel conversion pure function (known ARGB values → expected floats, CHW order).
+- Model-id invalidation decision function.
+- Keep all existing tests passing; adapt tests that construct EmbeddingEngine/worker directly only as far as the interface change requires.
+
+## Rules
+- Only touch `app/`. No new third-party dependencies (onnxruntime-android 1.30.0 is already present). No network calls for this model.
+- Run `./gradlew :app:testDebugUnitTest` and `./gradlew :app:assembleDebug` at the end and fix failures. Do not run instrumented tests and do not install on a device.
+- Finish with a summary: files changed, how OCR reaches the embedder, how re-indexing triggers, test results, and anything you were unsure about (especially tokenizer edge cases and the zero-image tensor creation in ORT Java).

@@ -338,6 +338,9 @@ fun SettingsScreen(
                         }
 
                         when {
+                            isReady && uiState.isBundledModel -> {
+                                // Bundled inside the APK: cannot be removed separately.
+                            }
                             isReady -> {
                                 FilledTonalButton(
                                     onClick = { showRemoveModelConfirm = true },
