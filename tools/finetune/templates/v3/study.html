@@ -1,0 +1,89 @@
+{% extends "_base.html" %}
+{# Study screens. variant = typed | hand | slides | pdf | quiz | flash #}
+{% block extra_css %}
+.appbar { display:flex; align-items:center; gap: 10px; padding: 9px 14px; background: var(--surface); border-bottom: 1px solid var(--border); font-size: 16px; font-weight: 600; flex-shrink:0; }
+.appbar .sp { margin-left:auto; color: var(--muted); font-weight:400; font-size: 13px; }
+.paper { background: {{ '#1f2229' if dark_mode else '#fffdf6' }}; color: var(--text); min-height: 100%; padding: 16px 18px 30px; }
+.hand { font-family: {{ hand_font | default('Kalam') }}, "Caveat", cursive; font-size: 19px; line-height: 30px; color: {{ '#cfe3ff' if dark_mode else ink | default('#1d3a8a') }};
+  background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 29px, {{ '#3a4152' if dark_mode else '#c9d6f2' }} 29px, {{ '#3a4152' if dark_mode else '#c9d6f2' }} 30px); }
+.hand h2 { font-size: 25px; line-height: 34px; margin-bottom: 4px; text-decoration: underline wavy {{ '#fbbf24' if dark_mode else '#e11d48' }}; text-underline-offset: 5px; font-weight: 700; }
+.hand ul { list-style: none; } .hand li { padding-left: 18px; position: relative; } .hand li::before { content:'➜'; position:absolute; left: 0; font-size: 14px; }
+.hand .box { display:inline-block; border: 2px solid {{ '#fbbf24' if dark_mode else '#e11d48' }}; padding: 0 10px; border-radius: 8px; margin: 8px 0; transform: rotate(-1deg); }
+.hand .margin { position:absolute; right: 12px; top: 12px; font-size: 14px; transform: rotate(4deg); color: {{ '#fca5a5' if dark_mode else '#e11d48' }}; }
+.typed h1 { font-size: 22px; line-height: 1.25; margin: 6px 0 10px; } .typed .course { display:inline-block; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight:700; padding: 3px 9px; border-radius: 6px; }
+.typed li { margin: 0 0 9px 18px; font-size: 15.5px; line-height: 1.42; } .typed .formula { margin: 14px 0; padding: 12px; border: 1.5px dashed var(--accent); border-radius: 10px; font-family: "Liberation Mono", monospace; text-align:center; font-size: 15px; background: var(--accent-soft); color: var(--text); }
+.typed .hl { background: {{ '#665c00' if dark_mode else '#fff3a3' }}; padding: 0 3px; }
+.slide-stage { flex:1; background: {{ '#0f1115' if dark_mode else '#d9dde5' }}; display:flex; flex-direction:column; align-items:center; justify-content:center; padding: 14px; gap: 12px; min-height:0; }
+.slide { width: 100%; aspect-ratio: 16/9; background: {{ slide_bg | default('#ffffff') }}; color: {{ slide_fg | default('#14213d') }}; border-radius: 6px; padding: 16px 18px; box-shadow: 0 6px 20px rgba(0,0,0,.35); overflow:hidden; display:flex; flex-direction:column; }
+.slide.title { align-items:center; justify-content:center; text-align:center; } .slide h3 { font-size: 20px; line-height:1.2; margin-bottom: 9px; border-bottom: 3px solid {{ slide_accent | default('#2563eb') }}; padding-bottom: 5px; } .slide.title h3 { font-size: 24px; border:none; }
+.slide li { font-size: 13.5px; line-height: 1.4; margin: 0 0 5px 16px; }
+.slide-foot { display:flex; justify-content:space-between; align-items:center; width:100%; color: var(--muted); font-size: 13px; } .thumbs { display:flex; gap: 8px; width:100%; }
+.thumbs div { flex:1; aspect-ratio: 16/9; background: {{ '#2a2f3a' if dark_mode else '#fff' }}; border-radius: 4px; border: 2px solid transparent; } .thumbs div.on { border-color: var(--accent); }
+.pdf-bg { background: {{ '#2b2d31' if dark_mode else '#e4e4e4' }}; }
+.pdf-page { margin: 12px 10px; background: {{ '#f5f5f2' if dark_mode else '#fff' }}; color:#1a1a1a; padding: 22px 20px 26px; box-shadow: 0 2px 8px rgba(0,0,0,.3); font-family: "Liberation Serif", "Noto Serif", serif; }
+.pdf-page .chn { font-family: "Liberation Sans", Roboto, sans-serif; font-size: 11px; color: #666; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+.pdf-page h2 { font-size: 21px; margin-bottom: 10px; line-height: 1.2; } .pdf-page p { font-size: 13.2px; line-height: 1.52; text-align: justify; margin-bottom: 9px; hyphens: auto; }
+.pdf-page .fig { height: 96px; border: 1px solid #999; margin: 8px 0 4px; display:flex; align-items:flex-end; gap: 6px; padding: 8px; } .pdf-page .fig i { flex:1; background:#7da0d8; display:block; }
+.pdf-page .cap { font-size: 11px; color:#555; text-align:center; margin-bottom: 10px; } .pdf-page .pn { font-family: Roboto, sans-serif; text-align:center; font-size: 11px; color: #777; margin-top: 10px; }
+.pgind { position:absolute; right: 14px; bottom: 16px; background: rgba(30,30,30,.85); color:#fff; padding: 5px 11px; border-radius: 14px; font-size: 12px; z-index: 4; }
+.q-wrap { flex:1; background: var(--bg); padding: 16px; display:flex; flex-direction:column; gap: 10px; }
+.q-prog { height: 6px; border-radius: 6px; background: var(--surface-2); overflow:hidden; } .q-prog b { display:block; height:100%; background: var(--accent); }
+.q-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; font-size: 17px; font-weight: 600; line-height: 1.35; }
+.opt { display:flex; align-items:center; gap: 12px; padding: 13px 14px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--surface); font-size: 15px; }
+.opt i { width: 20px; height: 20px; border-radius:50%; border: 2px solid var(--muted); flex-shrink:0; } .opt.sel { border-color: var(--accent); background: var(--accent-soft); } .opt.sel i { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }
+.opt.ok { border-color: var(--green); } .opt.bad { border-color: var(--red); }
+.btn { align-self:flex-end; margin-top: 4px; padding: 11px 26px; border-radius: 99px; background: var(--accent); color:#fff; font-weight:600; font-size: 14px; }
+.fc { flex:1; display:flex; align-items:center; justify-content:center; padding: 22px; background: var(--bg); }
+.fc-card { width:100%; min-height: 300px; border-radius: 20px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 10px 28px rgba(0,0,0,.18); display:flex; flex-direction:column; align-items:center; justify-content:center; padding: 22px; text-align:center; gap: 14px; }
+.fc-card small { color: var(--muted); } .fc-card b { font-size: 21px; line-height:1.3; }
+{% endblock %}
+{% block content %}
+{% if variant == 'typed' %}
+<div class="appbar"><span>←</span>{{ app_title | default('Notes') }}<span class="sp">Saved</span></div>
+<div class="scroll-area" style="background:var(--bg)"><div class="scroll-content" data-off="{{ scroll_off | default(0) }}"><div class="paper typed" style="background:var(--surface)">
+  <span class="course">{{ course }}</span><h1>{{ title }}</h1>
+  <ul>{% for b in bullets %}<li>{% if loop.index == hl_idx %}<span class="hl">{{ b }}</span>{% else %}{{ b }}{% endif %}</li>{% endfor %}</ul>
+  <div class="formula">{{ formula }}</div>
+  <div style="margin-top:16px;font-weight:700;font-size:15px">To do</div>
+  <ul style="list-style:none;margin:6px 0 0 0">{% for t in todo %}<li style="margin:0 0 8px 0;font-size:14.5px;display:flex;gap:9px;align-items:center"><span style="width:16px;height:16px;border:2px solid var(--muted);border-radius:4px;display:inline-block;{{ 'background:var(--accent);border-color:var(--accent)' if loop.index == 1 else '' }}"></span>{{ t }}</li>{% endfor %}</ul>
+</div></div></div>
+{% elif variant == 'hand' %}
+<div class="appbar"><span>←</span>{{ course }}<span class="sp">✎</span></div>
+<div class="scroll-area"><div class="scroll-content" data-off="{{ scroll_off | default(0) }}"><div class="paper hand" style="position:relative">
+  <div class="margin">{{ margin_note }}</div>
+  <h2>{{ title }}</h2>
+  <ul>{% for b in bullets %}<li>{{ b }}</li>{% endfor %}</ul>
+  <div class="box">{{ formula }}</div>
+  <div style="margin-top:10px">☆ {{ todo[0] }}</div>
+</div></div></div>
+{% elif variant == 'slides' %}
+<div class="appbar"><span>←</span>{{ deck_title }}<span class="sp">▶ Present</span></div>
+<div class="slide-stage">
+  <div class="slide {{ 'title' if slide_kind == 'title' else '' }}">
+    {% if slide_kind == 'title' %}<h3>{{ deck_title }}</h3><div style="font-size:13px;opacity:.75;margin-top:6px">{{ presenter }} · {{ course }}</div>
+    {% else %}<h3>{{ slide_title }}</h3><ul>{% for b in bullets %}<li>{{ b }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+  <div class="slide-foot"><span>Slide {{ slide_no }} of {{ slide_total }}</span><span>◀ &nbsp; ▶</span></div>
+  <div class="thumbs"><div></div><div class="on"></div><div></div><div></div></div>
+</div>
+{% elif variant == 'pdf' %}
+<div class="appbar"><span>←</span><span style="font-size:14px">{{ filename }}</span><span class="sp">⋮</span></div>
+<div class="scroll-area pdf-bg"><div class="scroll-content" data-off="{{ scroll_off | default(0) }}">
+  <div class="pdf-page"><div class="chn">{{ chapter }}</div><h2>{{ heading }}</h2>
+    {% for p in paragraphs %}<p>{{ p }}</p>{% endfor %}
+    <div class="fig">{% for h in fig %}<i style="height:{{ h }}%"></i>{% endfor %}</div><div class="cap">Figure {{ fig_no }}. {{ fig_caption }}</div>
+    <div class="pn">{{ page_no }}</div></div>
+  <div class="pdf-page"><p>{{ next_paragraph }}</p><div class="pn">{{ page_no + 1 }}</div></div>
+</div></div>
+<div class="pgind">{{ page_no }} / {{ page_total }}</div>
+{% elif variant == 'quiz' %}
+<div class="appbar"><span>✕</span>{{ course }}<span class="sp">{{ q_no }} / {{ q_total }}</span></div>
+<div class="q-wrap"><div class="q-prog"><b style="width:{{ progress }}%"></b></div>
+  <div class="q-card">{{ question }}</div>
+  {% for o in opts %}<div class="opt {{ o.cls }}"><i></i>{{ o.text }}</div>{% endfor %}
+  <div class="btn">{{ cta }}</div></div>
+{% else %}
+<div class="appbar"><span>←</span>{{ deck }}<span class="sp">{{ card_no }} / {{ card_total }}</span></div>
+<div class="fc"><div class="fc-card"><small>{{ side_label }}</small><b>{{ card_text }}</b><small>Tap to flip</small></div></div>
+{% endif %}
+{% endblock %}

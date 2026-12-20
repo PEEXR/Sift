@@ -1,0 +1,130 @@
+{% extends "_base.html" %}
+{# Microblog screen: `variant` = detail (single post + replies) | feed (home timeline). Generic styling, no real logos. #}
+{% macro verified() %}<svg class="vb" width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#1d9bf0"/><path d="M7 12.5l3.2 3.2L17 8.8" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>{% endmacro %}
+{% macro media(m) %}
+  {% if m %}
+    {% if m.type == 'photo' %}
+      <img class="m-photo" src="{{ m.uri }}" alt="">
+    {% elif m.type == 'photo2' %}
+      <div class="m-grid">{% for u in m.uris %}<img src="{{ u }}" alt="">{% endfor %}</div>
+    {% elif m.type == 'video' %}
+      <div class="m-video"><img src="{{ m.uri }}" alt=""><div class="play"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="#fff"/></svg></div><span class="dur">{{ m.dur }}</span></div>
+    {% elif m.type == 'meme' %}
+      <div class="m-meme {{ m.style }}">
+        {% if m.style == 'caption' %}
+          <div class="m-meme-cap">{{ m.top }}{% if m.bottom %}<br>{{ m.bottom }}{% endif %}</div><img src="{{ m.uri }}" alt="">
+        {% else %}
+          <img src="{{ m.uri }}" alt=""><div class="impact top">{{ m.top }}</div><div class="impact bottom">{{ m.bottom }}</div>
+        {% endif %}
+      </div>
+    {% elif m.type == 'link' %}
+      <div class="m-link">{% if m.uri %}<img src="{{ m.uri }}" alt="">{% endif %}<div class="m-link-t"><small>{{ m.domain }}</small><b>{{ m.title }}</b><span>{{ m.desc }}</span></div></div>
+    {% endif %}
+  {% endif %}
+{% endmacro %}
+{% macro post(p, big=false) %}
+<div class="post {{ 'big' if big else '' }}">
+  <div class="av" style="background:{{ p.color }}">{{ p.initials }}</div>
+  <div class="pbody">
+    <div class="phead"><b>{{ p.author }}</b>{% if p.verified %}{{ verified() }}{% endif %}<span class="hd">{{ p.handle }}{% if p.age %} · {{ p.age }}{% endif %}</span><span class="dots">⋯</span></div>
+    {% if p.ad %}<div class="adlab">Ad · {{ p.ad.brand }}</div>{% endif %}
+    {% if p.reply_to %}<div class="replying">Replying to <span>{{ p.reply_to }}</span></div>{% endif %}
+    <div class="ptext">{{ p.body }}</div>
+    {{ media(p.media) }}
+    {% if p.quote %}
+    <div class="quote">
+      <div class="qh"><i style="background:{{ p.quote.color }}">{{ p.quote.initials }}</i><b>{{ p.quote.author }}</b><span>{{ p.quote.handle }}</span></div>
+      <div class="qt">{{ p.quote.body }}</div>
+      {{ media(p.quote.media) }}
+    </div>
+    {% endif %}
+    {% if p.ad %}<div class="adbtn">{{ p.ad.cta }}</div>{% endif %}
+    {% if not big %}
+    <div class="acts"><span>💬 {{ p.replies }}</span><span>🔁 {{ p.reposts }}</span><span class="{{ 'liked' if p.liked else '' }}">{{ '♥' if p.liked else '♡' }} {{ p.likes }}</span><span>📊 {{ p.views }}</span><span>⤴</span></div>
+    {% endif %}
+  </div>
+</div>
+{% endmacro %}
+{% block extra_css %}
+body { font-size: 15px; }
+.top { display:flex; align-items:center; justify-content:space-between; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink:0; }
+.top .logo { width: 26px; height: 26px; border-radius: 8px; background: var(--accent); color:#fff; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:14px; }
+.tabs { display:flex; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink:0; }
+.tabs div { flex:1; text-align:center; padding: 11px 0; font-weight:600; font-size:14px; color: var(--muted); position:relative; }
+.tabs div.on { color: var(--text); }
+.tabs div.on::after { content:''; position:absolute; left:32%; right:32%; bottom:0; height:3px; border-radius:3px; background: var(--accent); }
+.sa-bg { background: var(--surface); }
+.post { display:flex; gap: 10px; padding: 11px 14px 6px; border-bottom: 1px solid var(--border); background: var(--surface); }
+.av { width: 40px; height: 40px; border-radius: 50%; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:14px; flex-shrink:0; }
+.pbody { flex:1; min-width:0; }
+.phead { display:flex; align-items:center; gap:4px; font-size: 14px; white-space:nowrap; overflow:hidden; }
+.phead b { font-weight: 700; overflow:hidden; text-overflow:ellipsis; max-width: 40%; }
+.hd { color: var(--muted); font-size: 13px; overflow:hidden; text-overflow:ellipsis; }
+.dots { margin-left:auto; color: var(--muted); }
+.vb { flex-shrink:0; }
+.ptext { font-size: 15px; line-height: 1.38; margin: 2px 0 8px; white-space: pre-wrap; word-wrap: break-word; }
+.replying { font-size: 13px; color: var(--muted); margin-top: 1px; } .replying span { color: var(--accent); }
+.adlab { font-size: 11px; color: var(--muted); margin: 1px 0; }
+.adbtn { display:inline-block; margin: 2px 0 8px; padding: 6px 16px; border-radius: 99px; background: var(--accent); color:#fff; font-size: 13px; font-weight:600; }
+.m-photo { width:100%; max-height: 330px; object-fit: cover; border-radius: 14px; border: 1px solid var(--border); display:block; margin-bottom: 8px; }
+.m-grid { display:grid; grid-template-columns: 1fr 1fr; gap: 2px; border-radius: 14px; overflow:hidden; margin-bottom: 8px; border: 1px solid var(--border); }
+.m-grid img { width:100%; height: 150px; object-fit: cover; display:block; }
+.m-video { position:relative; border-radius:14px; overflow:hidden; margin-bottom: 8px; border:1px solid var(--border); background:#000; }
+.m-video img { width:100%; max-height: 250px; object-fit: cover; display:block; opacity:.92; }
+.play { position:absolute; left:50%; top:50%; width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%; background: rgba(0,0,0,.62); display:flex; align-items:center; justify-content:center; }
+.dur { position:absolute; left:8px; bottom:8px; background: rgba(0,0,0,.7); color:#fff; font-size: 11px; padding: 2px 6px; border-radius: 4px; }
+.m-meme { position:relative; border-radius:14px; overflow:hidden; border:1px solid var(--border); margin-bottom: 8px; background:#111; }
+.m-meme img { width:100%; max-height: 300px; object-fit: cover; display:block; }
+.m-meme-cap { background:#fff; color:#111; padding: 10px 12px; font-size: 14.5px; font-weight: 600; line-height: 1.3; }
+.impact { position:absolute; left:8px; right:8px; text-align:center; font-family: Impact, "Arial Black", "Liberation Sans", sans-serif; font-weight:900; font-size: 20px; line-height:1.1; color:#fff; text-transform: uppercase; text-shadow: -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000, 2px 2px 0 #000; }
+.impact.top { top: 8px; } .impact.bottom { bottom: 8px; }
+.m-link { border:1px solid var(--border); border-radius:14px; overflow:hidden; margin-bottom: 8px; }
+.m-link img { width:100%; height: 150px; object-fit: cover; display:block; }
+.m-link-t { padding: 8px 12px 10px; background: var(--surface); font-size: 13px; line-height:1.3; }
+.m-link-t small { display:block; color: var(--muted); font-size: 12px; } .m-link-t b { display:block; font-size: 14px; margin: 1px 0 2px; } .m-link-t span { color: var(--muted); }
+.quote { border:1px solid var(--border); border-radius: 14px; padding: 9px 11px 3px; margin-bottom: 8px; }
+.qh { display:flex; align-items:center; gap:5px; font-size: 13px; margin-bottom: 3px; } .qh i { width:18px; height:18px; border-radius:50%; color:#fff; font-size:8px; font-style:normal; display:flex; align-items:center; justify-content:center; font-weight:700; } .qh span { color: var(--muted); }
+.qt { font-size: 14px; line-height: 1.35; margin-bottom: 7px; }
+.quote .m-photo, .quote .m-meme, .quote .m-link { margin-left:-11px; margin-right:-11px; width: calc(100% + 22px); border-radius: 0 0 14px 14px; border-left:none; border-right:none; border-bottom:none; margin-bottom:0; }
+.acts { display:flex; justify-content: space-between; color: var(--muted); font-size: 13px; padding: 2px 0 5px; max-width: 94%; }
+.acts .liked { color: #f4245e; }
+.post.big { display:block; padding: 14px 16px 8px; }
+.post.big .big-head { display:flex; gap: 10px; align-items:center; margin-bottom: 10px; }
+.post.big .ptext { font-size: 18px; line-height: 1.38; }
+.meta { color: var(--muted); font-size: 13px; padding: 8px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.meta b { color: var(--text); }
+.bigacts { display:flex; justify-content: space-around; padding: 11px 0 5px; color: var(--muted); font-size: 18px; }
+.bnav { display:flex; justify-content: space-around; padding: 9px 0; background: var(--surface); border-top: 1px solid var(--border); flex-shrink:0; color: var(--muted); font-size: 19px; }
+.fab { position:absolute; right: 16px; bottom: 14px; width: 50px; height:50px; border-radius: 50%; background: var(--accent); color:#fff; font-size: 26px; display:flex; align-items:center; justify-content:center; box-shadow: 0 4px 12px rgba(0,0,0,.3); z-index: 5; }
+{% endblock %}
+{% block content %}
+{% if variant == 'feed' %}
+<div class="top"><span class="logo">C</span><b style="font-size:15px">Home</b><span style="color:var(--muted)">⚙</span></div>
+<div class="tabs"><div class="on">For you</div><div>Following</div></div>
+<div class="scroll-area sa-bg"><div class="scroll-content" data-off="{{ scroll_off | default(0) }}">
+  {% for p in posts %}{{ post(p) }}{% endfor %}
+</div></div>
+<div class="fab">＋</div>
+<div class="bnav"><span>⌂</span><span>⌕</span><span>🔔</span><span>✉</span></div>
+{% else %}
+<div class="top"><span style="font-weight:700;font-size:16px">←&nbsp; Post</span><span style="color:var(--muted)">⋯</span></div>
+<div class="scroll-area sa-bg"><div class="scroll-content" data-off="{{ scroll_off | default(0) }}">
+  {% set p = posts[0] %}
+  <div class="post big">
+    <div class="big-head"><div class="av" style="background:{{ p.color }}">{{ p.initials }}</div>
+      <div><div style="font-weight:700;font-size:15px;display:flex;align-items:center;gap:4px">{{ p.author }}{% if p.verified %}{{ verified() }}{% endif %}</div><div class="hd">{{ p.handle }}</div></div>
+      <span class="dots" style="margin-left:auto">⋯</span></div>
+    <div class="ptext">{{ p.body }}</div>
+    {{ media(p.media) }}
+    {% if p.quote %}
+    <div class="quote"><div class="qh"><i style="background:{{ p.quote.color }}">{{ p.quote.initials }}</i><b>{{ p.quote.author }}</b><span>{{ p.quote.handle }}</span></div>
+      <div class="qt">{{ p.quote.body }}</div>{{ media(p.quote.media) }}</div>
+    {% endif %}
+    <div class="meta">{{ p.timestamp }} · <b>{{ p.views }}</b> Views</div>
+    <div class="meta" style="border-top:none"><b>{{ p.reposts }}</b> Reposts &nbsp; <b>{{ p.quotes }}</b> Quotes &nbsp; <b>{{ p.likes }}</b> Likes &nbsp; <b>{{ p.bookmarks }}</b> Bookmarks</div>
+    <div class="bigacts"><span>💬</span><span>🔁</span><span style="{{ 'color:#f4245e' if p.liked else '' }}">{{ '♥' if p.liked else '♡' }}</span><span>🔖</span><span>⤴</span></div>
+  </div>
+  {% for r in posts[1:] %}{{ post(r) }}{% endfor %}
+</div></div>
+{% endif %}
+{% endblock %}

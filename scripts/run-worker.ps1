@@ -10,7 +10,7 @@
     Worker engine to use: 'gemini' (default, uses agy) or 'opencode'.
 
 .PARAMETER Model
-    Model name override. Default for gemini is 'gemini-3.8-flash-high'.
+    Model name override. Default for gemini is 'gemini-4-hydrogen-high'.
 
 .PARAMETER TaskFile
     Path to the task specification markdown file. Default is '.agent/tasks/active_task.md'.
@@ -21,7 +21,7 @@
 .EXAMPLE
     .\scripts\run-worker.ps1 -Engine gemini
     .\scripts\run-worker.ps1 -Engine opencode
-    .\scripts\run-worker.ps1 -Engine gemini -Model gemini-3.1-pro-high
+    .\scripts\run-worker.ps1 -Engine gemini -Model gemini-4-hydrogen-xhigh
 #>
 
 [CmdletBinding()]
@@ -77,7 +77,7 @@ try {
             exit 1
         }
 
-        $ActualModel = if ($Model -ne "") { $Model } else { "gemini-3.8-flash-high" }
+        $ActualModel = if ($Model -ne "") { $Model } else { "gemini-4-hydrogen-high" }
         Write-Host " [Dispatcher] Invoking agy with model: $ActualModel..." -ForegroundColor Yellow
 
         # Execute agy in non-interactive print mode with auto-permissions

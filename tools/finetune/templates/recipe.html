@@ -1,0 +1,44 @@
+{% extends "_base.html" %}
+{% block extra_css %}
+.header {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--border);
+  font-weight: 700; font-size: 14px;
+}
+.recipe-wrap { flex: 1; padding: 14px 16px; overflow: hidden; background: var(--surface); }
+.dish-img { width: 100%; height: 200px; object-fit: cover; border-radius: 14px; margin-bottom: 12px; display: block; }
+.dish-title { font-size: 20px; font-weight: 800; line-height: 1.25; margin-bottom: 8px; }
+.meta-pills { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+.pill { background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
+.sec-head { font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 10px 0 8px; }
+.ing-list { list-style: none; display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.ing-item { font-size: 13.5px; display: flex; gap: 8px; align-items: baseline; }
+.step-item { font-size: 13.5px; line-height: 1.45; margin-bottom: 8px; }
+{% endblock %}
+{% block content %}
+<div class="header">
+  <span>← ChefBook</span>
+  <span style="color:var(--amber);">★ Save Recipe</span>
+</div>
+<div class="recipe-wrap">
+  {% if image_uri %}
+  <img class="dish-img" src="{{ image_uri }}" alt="">
+  {% endif %}
+  <div class="dish-title">{{ title }}</div>
+  <div class="meta-pills">
+    <span class="pill">Prep {{ prep }}</span>
+    <span class="pill">Cook {{ cook }}</span>
+    <span class="pill">{{ servings }}</span>
+  </div>
+  <div class="sec-head">Ingredients</div>
+  <ul class="ing-list">
+    {% for ing in ingredients %}
+    <li class="ing-item"><span style="color:var(--accent);">☐</span> <span>{{ ing }}</span></li>
+    {% endfor %}
+  </ul>
+  <div class="sec-head">Instructions</div>
+  {% for step in steps %}
+  <div class="step-item"><strong>{{ loop.index }}.</strong> {{ step }}</div>
+  {% endfor %}
+</div>
+{% endblock %}

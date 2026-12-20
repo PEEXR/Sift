@@ -1,0 +1,82 @@
+{% extends "_base.html" %}
+{# Messaging screen. `messages` items: {me, text, time, sender?, color?, reply?, voice?, image?, meme?, sticker?, system?, kind?}. Generic styling. #}
+{% block extra_css %}
+.hdr { display:flex; align-items:center; gap: 9px; padding: 7px 10px; background: var(--hdr-bg, var(--surface)); border-bottom: 1px solid var(--border); flex-shrink:0; }
+.hdr .back { font-size: 20px; color: var(--text); padding-right: 2px; }
+.avatar { width: 38px; height: 38px; border-radius: 50%; display:flex; align-items:center; justify-content:center; font-weight:700; color:#fff; font-size:14px; flex-shrink:0; }
+.t1 { font-size: 16px; font-weight: 600; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
+.t2 { font-size: 12px; color: var(--muted); white-space: nowrap; overflow:hidden; text-overflow: ellipsis; max-width: 190px; }
+.hdr .ic { margin-left:auto; display:flex; gap: 16px; color: var(--text); font-size: 17px; opacity: .8; }
+.wall { background: var(--wall, var(--bg)); }
+.msgs { display:flex; flex-direction:column; gap: 4px; padding: 10px 10px 8px; }
+.chip { align-self:center; font-size: 11.5px; color: var(--muted); background: var(--surface-2); padding: 3px 11px; border-radius: 99px; margin: 8px 0 6px; }
+.sys { align-self:center; font-size: 11.5px; color: var(--muted); background: var(--surface-2); padding: 4px 12px; border-radius: 10px; margin: 4px 0; text-align:center; max-width: 85%; }
+.row { display:flex; } .row.out { justify-content:flex-end; } .row.in { justify-content:flex-start; }
+.bub { max-width: 80%; padding: 7px 10px 5px; border-radius: 16px; font-size: 15px; line-height: 1.32; position: relative; word-wrap: break-word; }
+.bub.in { background: var(--bubble-in); border-top-left-radius: 4px; box-shadow: 0 1px 1px rgba(0,0,0,.08); }
+.bub.out { background: var(--bubble-out); color: var(--bubble-out-text); border-top-right-radius: 4px; }
+.sender { font-size: 12.5px; font-weight: 700; margin-bottom: 1px; }
+.tm { font-size: 10.5px; opacity: .65; text-align: right; margin-top: 1px; white-space: nowrap; }
+.rq { border-left: 3px solid var(--accent); background: rgba(127,127,127,.16); border-radius: 6px; padding: 4px 8px; margin-bottom: 4px; font-size: 12.5px; }
+.rq b { display:block; color: var(--accent); font-size: 12px; } .bub.out .rq b { color: #cfe0ff; }
+.rq span { display:block; opacity:.8; white-space: nowrap; overflow:hidden; text-overflow: ellipsis; max-width: 200px; }
+.bub img.ph { width: 100%; max-height: 260px; object-fit: cover; border-radius: 10px; display:block; margin-bottom: 4px; min-width: 190px; }
+.chat-meme { position:relative; border-radius:10px; overflow:hidden; margin-bottom: 4px; background:#111; min-width: 190px; }
+.chat-meme img { width:100%; max-height: 240px; object-fit: cover; display:block; }
+.chat-meme .cap { background:#fff; color:#111; padding: 7px 9px; font-size: 12.5px; font-weight:700; line-height:1.25; }
+.chat-meme .impact { position:absolute; left:6px; right:6px; text-align:center; font-family: Impact, "Arial Black", "Liberation Sans", sans-serif; font-weight:900; font-size: 16px; line-height:1.1; color:#fff; text-transform:uppercase; text-shadow: -1.5px -1.5px 0 #000, 1.5px -1.5px 0 #000, -1.5px 1.5px 0 #000, 1.5px 1.5px 0 #000; }
+.chat-meme .impact.top { top: 6px; } .chat-meme .impact.bottom { bottom: 6px; }
+.sticker { font-size: 64px; line-height: 1; padding: 2px 8px; background: none !important; box-shadow: none !important; }
+.voice { display:flex; align-items:center; gap: 8px; min-width: 190px; padding: 3px 0 2px; }
+.voice .pl { width: 30px; height: 30px; border-radius: 50%; background: rgba(127,127,127,.28); display:flex; align-items:center; justify-content:center; font-size: 12px; flex-shrink:0; }
+.wave { display:flex; align-items:center; gap: 2px; flex:1; height: 24px; } .wave i { display:block; width: 3px; border-radius: 2px; background: currentColor; opacity:.55; }
+.vd { font-size: 11px; opacity: .75; }
+.typing { align-self:flex-start; background: var(--bubble-in); border-radius: 14px; padding: 8px 12px; font-size: 16px; letter-spacing: 2px; color: var(--muted); }
+.comp { display:flex; align-items:center; gap: 8px; padding: 7px 8px; background: transparent; flex-shrink:0; }
+.comp .in { flex:1; background: var(--surface); border-radius: 99px; padding: 10px 14px; font-size: 15px; color: var(--muted); border: 1px solid var(--border); display:flex; justify-content:space-between; }
+.comp .in.typed { color: var(--text); }
+.comp .mic { width: 42px; height: 42px; border-radius: 50%; background: var(--accent); color:#fff; display:flex; align-items:center; justify-content:center; font-size: 17px; }
+{% endblock %}
+{% block content %}
+<div class="hdr">
+  <span class="back">←</span>
+  <div class="avatar" style="background: {{ avatar_color }}">{{ initials }}</div>
+  <div><div class="t1">{{ title }}</div><div class="t2">{{ subtitle }}</div></div>
+  <div class="ic"><span>📞</span><span>⋮</span></div>
+</div>
+<div class="scroll-area wall"><div class="scroll-content" data-anchor="bottom" data-off="{{ scroll_off | default(0) }}">
+<div class="msgs">
+  {% for m in messages %}
+    {% if m.date %}<div class="chip">{{ m.date }}</div>
+    {% elif m.system %}<div class="sys">{{ m.system }}</div>
+    {% else %}
+    <div class="row {{ 'out' if m.me else 'in' }}">
+      {% if m.sticker %}<div class="bub sticker">{{ m.sticker }}</div>
+      {% else %}
+      <div class="bub {{ 'out' if m.me else 'in' }}">
+        {% if m.sender and not m.me %}<div class="sender" style="color:{{ m.color }}">{{ m.sender }}</div>{% endif %}
+        {% if m.reply %}<div class="rq"><b>{{ m.reply.who }}</b><span>{{ m.reply.text }}</span></div>{% endif %}
+        {% if m.meme %}
+          <div class="chat-meme">
+            {% if m.meme.style == 'caption' %}<div class="cap">{{ m.meme.top }}{% if m.meme.bottom %}<br>{{ m.meme.bottom }}{% endif %}</div><img src="{{ m.meme.uri }}" alt="">
+            {% else %}<img src="{{ m.meme.uri }}" alt=""><div class="impact top">{{ m.meme.top }}</div><div class="impact bottom">{{ m.meme.bottom }}</div>{% endif %}
+          </div>
+        {% elif m.image %}<img class="ph" src="{{ m.image }}" alt="">{% endif %}
+        {% if m.voice %}
+          <div class="voice"><div class="pl">▶</div><div class="wave">{% for h in m.voice.bars %}<i style="height:{{ h }}px"></i>{% endfor %}</div><span class="vd">{{ m.voice.dur }}</span></div>
+        {% endif %}
+        {% if m.text %}<div>{{ m.text }}</div>{% endif %}
+        <div class="tm">{{ m.time }}{% if m.me %} ✓✓{% endif %}</div>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+  {% endfor %}
+  {% if typing %}<div class="typing">•••</div>{% endif %}
+</div>
+</div></div>
+<div class="comp wall">
+  <div class="in {{ 'typed' if draft else '' }}"><span>{{ draft if draft else placeholder }}</span><span>☺ &nbsp;📎</span></div>
+  <div class="mic">{{ '➤' if draft else '🎤' }}</div>
+</div>
+{% endblock %}

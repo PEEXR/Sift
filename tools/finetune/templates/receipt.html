@@ -1,0 +1,52 @@
+{% extends "_base.html" %}
+{% block extra_css %}
+.pay-wrap { flex: 1; padding: 18px 16px; background: var(--bg); display: flex; flex-direction: column; gap: 14px; }
+.status-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+  padding: 20px 16px; text-align: center;
+}
+.check-badge {
+  width: 48px; height: 48px; border-radius: 50%; background: var(--green); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 800; margin-bottom: 10px;
+}
+.amount { font-size: 32px; font-weight: 800; margin: 4px 0; }
+.merchant { font-size: 15px; font-weight: 700; }
+.tx-time { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.receipt-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px;
+}
+.r-row { display: flex; justify-content: space-between; font-size: 13.5px; padding: 7px 0; border-bottom: 1px dashed var(--border); }
+.r-row:last-child { border-bottom: none; }
+.r-total { display: flex; justify-content: space-between; font-size: 16px; font-weight: 800; padding-top: 10px; margin-top: 6px; border-top: 2px solid var(--border); }
+.meta-kv { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 8px; }
+{% endblock %}
+{% block content %}
+<div class="pay-wrap">
+  <div class="status-card">
+    <div class="check-badge">✓</div>
+    <div style="font-size:13px; color:var(--green); font-weight:700;">Payment Successful</div>
+    <div class="amount">{{ total }}</div>
+    <div class="merchant">Paid to {{ merchant }}</div>
+    <div class="tx-time">{{ timestamp }}</div>
+  </div>
+  <div class="receipt-card">
+    <div style="font-weight:800; font-size:14px; margin-bottom:8px;">Itemized Receipt</div>
+    {% for item in items %}
+    <div class="r-row">
+      <span>{{ item.qty }}× {{ item.name }}</span>
+      <span>{{ item.price }}</span>
+    </div>
+    {% endfor %}
+    <div class="r-row" style="color:var(--muted);">
+      <span>Tax &amp; Service</span>
+      <span>{{ tax }}</span>
+    </div>
+    <div class="r-total">
+      <span>Total</span>
+      <span>{{ total }}</span>
+    </div>
+    <div class="meta-kv"><span>Reference ID</span><span>{{ ref_id }}</span></div>
+    <div class="meta-kv"><span>Method</span><span>{{ method }}</span></div>
+  </div>
+</div>
+{% endblock %}

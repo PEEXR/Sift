@@ -1,0 +1,52 @@
+{% extends "_base.html" %}
+{% block extra_css %}
+.lock-bg {
+  flex: 1; padding: 24px 14px; display: flex; flex-direction: column; justify-content: space-between;
+  background: {{ 'linear-gradient(160deg, #0f172a, #1e293b 60%, #312e81)' if dark_mode else 'linear-gradient(160deg, #3b82f6, #6366f1 55%, #a855f7)' }};
+  color: #fff;
+}
+.clock-block { text-align: center; margin-top: 12px; margin-bottom: 18px; }
+.big-clock { font-size: 64px; font-weight: 300; line-height: 1; letter-spacing: -2px; }
+.date-sub { font-size: 15px; opacity: 0.9; margin-top: 6px; }
+.notif-list { display: flex; flex-direction: column; gap: 10px; }
+.notif-card {
+  background: rgba(255,255,255,0.18); backdrop-filter: blur(8px);
+  border: 1px solid rgba(255,255,255,0.24); border-radius: 16px; padding: 12px 14px;
+}
+.n-top { display: flex; justify-content: space-between; font-size: 11px; opacity: 0.85; margin-bottom: 4px; font-weight: 700; }
+.n-title { font-size: 14px; font-weight: 700; margin-bottom: 2px; }
+.n-body { font-size: 13px; opacity: 0.92; line-height: 1.35; }
+.dock {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 10px 14px;
+  background: rgba(255,255,255,0.16); border-radius: 22px; margin-top: 12px;
+}
+.app-icon {
+  height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+  font-size: 20px; background: rgba(255,255,255,0.25);
+}
+{% endblock %}
+{% block content %}
+<div class="lock-bg">
+  <div>
+    <div class="clock-block">
+      <div class="big-clock">{{ status_time | default('09:41') }}</div>
+      <div class="date-sub">{{ date_label | default('Friday, Dec 18') }}</div>
+    </div>
+    <div class="notif-list">
+      {% for n in notifications %}
+      <div class="notif-card">
+        <div class="n-top"><span>{{ n.app }}</span><span>{{ n.age }}</span></div>
+        <div class="n-title">{{ n.title }}</div>
+        <div class="n-body">{{ n.body }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="dock">
+    <div class="app-icon">📞</div>
+    <div class="app-icon">💬</div>
+    <div class="app-icon">🌐</div>
+    <div class="app-icon">📷</div>
+  </div>
+</div>
+{% endblock %}

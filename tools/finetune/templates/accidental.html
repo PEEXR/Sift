@@ -1,0 +1,68 @@
+{% extends "_base.html" %}
+{% block extra_css %}
+.acc-wrap { flex: 1; display: flex; flex-direction: column; justify-content: space-between; background: var(--bg); position: relative; }
+.center-box { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+.spinner {
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 4px solid var(--border); border-top-color: var(--accent); margin-bottom: 14px;
+}
+.modal-scrim {
+  position: absolute; inset: 0; background: rgba(0,0,0,0.48);
+  display: flex; align-items: center; justify-content: center; padding: 26px;
+}
+.dialog {
+  width: 100%; background: var(--surface); border-radius: 18px; padding: 20px;
+  box-shadow: 0 16px 32px rgba(0,0,0,0.28);
+}
+.kbd-sheet {
+  background: var(--surface-2); border-top: 1px solid var(--border); padding: 12px 6px 14px;
+}
+.kbd-row { display: flex; gap: 5px; justify-content: center; margin-bottom: 7px; }
+.key {
+  background: var(--surface); border-radius: 6px; padding: 11px 8px; min-width: 28px;
+  text-align: center; font-size: 14px; font-weight: 600; box-shadow: 0 1px 1px rgba(0,0,0,0.12);
+}
+{% endblock %}
+{% block content %}
+<div class="acc-wrap">
+  {% if mode == 'loading' %}
+  <div class="center-box">
+    <div class="spinner"></div>
+    <div style="font-size:15px; font-weight:700;">{{ title | default('Loading content...') }}</div>
+    <div style="font-size:12.5px; color:var(--muted); margin-top:4px;">{{ subtitle | default('Syncing items') }}</div>
+  </div>
+  {% elif mode == 'blank' %}
+  <div class="center-box">
+    <div style="font-size:13px; color:var(--muted); opacity:0.55;">{{ title | default('') }}</div>
+  </div>
+  {% elif mode == 'error' %}
+  <div class="center-box" style="opacity:0.3;">
+    <div style="font-size:15px;">Feed unavailable</div>
+  </div>
+  <div class="modal-scrim">
+    <div class="dialog">
+      <div style="font-size:18px; font-weight:800; margin-bottom:8px;">{{ title | default('Connection Error') }}</div>
+      <div style="font-size:14px; color:var(--muted); line-height:1.45; margin-bottom:16px;">{{ subtitle | default('The server took too long to respond. Please check your network and try again.') }}</div>
+      <div style="display:flex; justify-content:flex-end; gap:14px; font-weight:700; font-size:14px;">
+        <span style="color:var(--muted);">Cancel</span>
+        <span style="color:var(--accent);">Retry</span>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <!-- half-open keyboard over partial input -->
+  <div style="padding:18px 16px; flex:1; background:var(--surface);">
+    <div style="font-size:16px; font-weight:800; margin-bottom:12px;">Search or Draft</div>
+    <div style="padding:12px 14px; border-radius:12px; border:2px solid var(--accent); font-size:14px;">
+      {{ title | default('hey are we still meeting at|') }}
+    </div>
+  </div>
+  <div class="kbd-sheet">
+    <div class="kbd-row">{% for k in 'qwertyuiop' %}<div class="key">{{ k }}</div>{% endfor %}</div>
+    <div class="kbd-row">{% for k in 'asdfghjkl' %}<div class="key">{{ k }}</div>{% endfor %}</div>
+    <div class="kbd-row">{% for k in 'zxcvbnm' %}<div class="key">{{ k }}</div>{% endfor %}</div>
+    <div class="kbd-row"><div class="key" style="min-width:170px;">space</div><div class="key" style="background:var(--accent); color:#fff; min-width:64px;">send</div></div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

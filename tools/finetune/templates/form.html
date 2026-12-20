@@ -1,0 +1,33 @@
+{% extends "_base.html" %}
+{% block extra_css %}
+.f-wrap { flex: 1; padding: 26px 20px; background: var(--surface); display: flex; flex-direction: column; justify-content: center; }
+.brand-mark {
+  width: 52px; height: 52px; border-radius: 14px; background: var(--accent); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 800; margin-bottom: 16px;
+}
+.f-title { font-size: 24px; font-weight: 800; margin-bottom: 6px; }
+.f-sub { font-size: 13.5px; color: var(--muted); margin-bottom: 22px; }
+.field-lbl { font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 6px; }
+.field-box {
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px;
+  padding: 13px 14px; font-size: 14px; margin-bottom: 14px;
+}
+.btn-submit {
+  background: var(--accent); color: #fff; text-align: center; padding: 14px;
+  border-radius: 12px; font-weight: 700; font-size: 15px; margin-top: 8px;
+}
+.f-foot { text-align: center; font-size: 12.5px; color: var(--muted); margin-top: 16px; }
+{% endblock %}
+{% block content %}
+<div class="f-wrap">
+  <div class="brand-mark">{{ badge_char | default('A') }}</div>
+  <div class="f-title">{{ title }}</div>
+  <div class="f-sub">{{ subtitle }}</div>
+  {% for fld in fields %}
+  <div class="field-lbl">{{ fld.label }}</div>
+  <div class="field-box">{{ fld.value }}</div>
+  {% endfor %}
+  <div class="btn-submit">{{ cta }}</div>
+  <div class="f-foot">{{ footer_text }}</div>
+</div>
+{% endblock %}

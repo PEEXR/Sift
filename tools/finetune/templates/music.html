@@ -1,0 +1,56 @@
+{% extends "_base.html" %}
+{% block extra_css %}
+.m-wrap {
+  flex: 1; padding: 20px 22px; display: flex; flex-direction: column; justify-content: space-between;
+  background: {{ 'linear-gradient(180deg, #1e1b4b 0%, #0f172a 100%)' if dark_mode else 'linear-gradient(180deg, #eef2ff 0%, #ffffff 100%)' }};
+}
+.art-box {
+  width: 100%; aspect-ratio: 1 / 1; max-height: 290px; border-radius: 18px; overflow: hidden;
+  box-shadow: 0 14px 28px rgba(0,0,0,0.22); margin: 8px auto;
+  background: linear-gradient(135deg, #6366f1, #ec4899); display: flex; align-items: center; justify-content: center;
+}
+.art-box img { width: 100%; height: 100%; object-fit: cover; }
+.track-title { font-size: 22px; font-weight: 800; margin-bottom: 4px; }
+.artist { font-size: 15px; color: var(--muted); }
+.bar-bg { width: 100%; height: 5px; background: var(--border); border-radius: 999px; overflow: hidden; margin: 14px 0 6px; }
+.bar-fill { width: 42%; height: 100%; background: var(--accent); }
+.times { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.controls { display: flex; justify-content: space-around; align-items: center; font-size: 24px; padding: 10px 0; }
+.play-btn {
+  width: 58px; height: 58px; border-radius: 50%; background: var(--accent); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-size: 22px;
+}
+.queue-item { display: flex; justify-content: space-between; font-size: 13px; padding: 7px 0; border-top: 1px solid var(--border); }
+{% endblock %}
+{% block content %}
+<div class="m-wrap">
+  <div style="display:flex; justify-content:space-between; font-size:12px; color:var(--muted); font-weight:700;">
+    <span>⌄ NOW PLAYING</span>
+    <span>{{ kind_label | default('SoundWave') }}</span>
+  </div>
+  <div class="art-box">
+    {% if image_uri %}
+    <img src="{{ image_uri }}" alt="">
+    {% else %}
+    <div style="font-size:64px; color:#fff;">🎵</div>
+    {% endif %}
+  </div>
+  <div>
+    <div class="track-title">{{ title }}</div>
+    <div class="artist">{{ artist }}</div>
+    <div class="bar-bg"><div class="bar-fill"></div></div>
+    <div class="times"><span>{{ elapsed }}</span><span>{{ total_time }}</span></div>
+    <div class="controls">
+      <span>⏮</span>
+      <div class="play-btn">⏸</div>
+      <span>⏭</span>
+    </div>
+  </div>
+  <div>
+    <div style="font-size:11px; font-weight:800; color:var(--muted); margin-bottom:4px;">UP NEXT</div>
+    {% for q in up_next %}
+    <div class="queue-item"><span>{{ q.title }}</span><span style="color:var(--muted);">{{ q.dur }}</span></div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

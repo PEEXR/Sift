@@ -1,0 +1,60 @@
+{% extends "_base.html" %}
+{% block extra_css %}
+.notes-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--border);
+  font-weight: 700; font-size: 15px;
+}
+.page {
+  flex: 1; padding: 18px 18px; overflow: hidden;
+  background: {{ '#171c26' if dark_mode else ('#fffdf5' if handwritten else '#ffffff') }};
+  background-image: {{ 'repeating-linear-gradient(transparent, transparent 29px, rgba(59,130,246,0.16) 30px)' if handwritten else 'none' }};
+}
+.course-tag {
+  display: inline-block; font-size: 11px; font-weight: 700; color: var(--accent);
+  background: var(--accent-soft); padding: 3px 9px; border-radius: 999px; margin-bottom: 10px;
+}
+.note-title {
+  font-size: 21px; font-weight: 800; line-height: 1.25; margin-bottom: 14px;
+  font-family: {{ '"Comic Sans MS", "Segoe Print", cursive, sans-serif' if handwritten else 'inherit' }};
+}
+.bullet-list { list-style: none; display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; }
+.bullet-item {
+  font-size: {{ '15.5px' if handwritten else '14.5px' }}; line-height: 1.5;
+  padding-left: 14px; border-left: 3px solid var(--accent);
+  font-family: {{ '"Comic Sans MS", "Segoe Print", cursive, sans-serif' if handwritten else 'inherit' }};
+}
+.formula-box {
+  background: var(--surface-2); border: 1px dashed var(--accent); border-radius: 10px;
+  padding: 12px 14px; font-family: "Courier New", monospace; font-weight: 700;
+  font-size: 14px; text-align: center; margin-bottom: 14px;
+}
+.highlight { background: {{ 'rgba(250, 204, 21, 0.25)' if dark_mode else '#fef08a' }}; padding: 1px 4px; border-radius: 3px; }
+.note-img { width: 100%; max-height: 200px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); }
+{% endblock %}
+{% block content %}
+<div class="notes-bar">
+  <span>← {{ 'Handwritten Notes' if handwritten else 'NotePad' }}</span>
+  <span style="color:var(--muted); font-size:12px;">Saved</span>
+</div>
+<div class="page">
+  <div class="course-tag">{{ course }}</div>
+  <div class="note-title">{{ title }}</div>
+  <ul class="bullet-list">
+    {% for b in bullets %}
+    <li class="bullet-item">{{ b }}</li>
+    {% endfor %}
+  </ul>
+  {% if formula %}
+  <div class="formula-box">{{ formula }}</div>
+  {% endif %}
+  {% if extra_paragraph %}
+  <div style="font-size:13.5px; line-height:1.5; color:var(--muted); margin-bottom:12px;">
+    <span class="highlight">Key takeaway:</span> {{ extra_paragraph }}
+  </div>
+  {% endif %}
+  {% if image_uri %}
+  <img class="note-img" src="{{ image_uri }}" alt="">
+  {% endif %}
+</div>
+{% endblock %}

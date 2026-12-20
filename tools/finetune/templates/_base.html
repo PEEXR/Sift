@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en" class="{{ 'dark' if dark_mode else 'light' }}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  :root {
+    --bg: #f6f7fb;
+    --surface: #ffffff;
+    --surface-2: #eef1f7;
+    --text: #111827;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --accent: #2563eb;
+    --accent-soft: #dbeafe;
+    --green: #16a34a;
+    --red: #dc2626;
+    --amber: #d97706;
+    --bubble-in: #ffffff;
+    --bubble-out: #2563eb;
+    --bubble-out-text: #ffffff;
+  }
+  html.dark {
+    --bg: #0b0f17;
+    --surface: #131926;
+    --surface-2: #1c2436;
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+    --border: #273145;
+    --accent: #60a5fa;
+    --accent-soft: #1e3a5f;
+    --green: #4ade80;
+    --red: #f87171;
+    --amber: #fbbf24;
+    --bubble-in: #1c2436;
+    --bubble-out: #2563eb;
+    --bubble-out-text: #ffffff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Devanagari", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  .phone-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+    position: relative;
+  }
+  .status-bar {
+    height: 30px;
+    padding: 0 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--surface);
+    color: var(--text);
+    flex-shrink: 0;
+  }
+  .status-icons {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+  }
+  .battery-pill {
+    border: 1.5px solid var(--text);
+    border-radius: 3px;
+    padding: 1px 3px;
+    font-size: 9px;
+    line-height: 1;
+  }
+  .content-area {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .home-indicator {
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+  .home-pill {
+    width: 110px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--muted);
+    opacity: 0.45;
+  }
+  {% block extra_css %}{% endblock %}
+</style>
+</head>
+<body>
+<div class="phone-shell">
+  {% if not hide_status_bar %}
+  <div class="status-bar">
+    <span>{{ status_time | default('09:41') }}</span>
+    <div class="status-icons">
+      <span>5G</span>
+      <span>Wi-Fi</span>
+      <span class="battery-pill">{{ battery_pct | default(84) }}%</span>
+    </div>
+  </div>
+  {% endif %}
+  <div class="content-area">
+    {% block content %}{% endblock %}
+  </div>
+  {% if not hide_home_bar %}
+  <div class="home-indicator"><div class="home-pill"></div></div>
+  {% endif %}
+</div>
+</body>
+</html>
