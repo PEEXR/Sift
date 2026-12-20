@@ -1,6 +1,7 @@
 package com.peexr.sift.data.embedding
 
 import android.content.Context
+import android.content.res.AssetManager
 import kotlinx.coroutines.runBlocking
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -14,6 +15,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -200,5 +204,86 @@ class OmniDebertaEngineTest {
         } catch (e: IllegalStateException) {
             assertTrue(e.message?.contains("closed") == true)
         }
+    }
+
+    @Test
+    fun bundledModelStore_reportsInstalledAndExtractsAtomicallyAndReuses() {
+        val modelBytes = "onnx-bytes".toByteArray()
+        val tokBytes = "tok-json".toByteArray()
+        val manifest = listOf(
+            ModelFileInfo("model.onnx", "", modelBytes.size.toLong(), "AAA111"),
+            ModelFileInfo("tokenizer.json", "", tokBytes.size.toLong(), "BBB222")
+        )
+        val targetDir = tempFolder.newFolder("bundledTarget")
+        val mockAssets = mock(AssetManager::class.java)
+        `when`(mockAssets.list("models/test")).thenReturn(arrayOf("model.onnx", "tokenizer.json"))
+        `when`(mockAssets.open("models/test/model.onnx")).thenAnswer { ByteArrayInputStream(modelBytes) }
+        `when`(mockAssets.open("models/test/tokenizer.json")).thenAnswer { ByteArrayInputStream(tokBytes) }
+        val mockContext = mock(Context::class.java)
+        `when`(mockContext.assets).thenReturn(mockAssets)
+
+        val store = ModelStore(
+            context = mockContext,
+            manifest = manifest,
+            dirProvider = { targetDir },
+            isLocalOnly = true,
+            assetSubdir = "models/test"
+        )
+
+        assertTrue(store.hasBundledAssets())
+        assertTrue(store.isInstalled())
+        assertFalse(store.isExtracted())
+        assertTrue(store.state.value is ModelState.Ready)
+
+        // First call extracts both files and writes sha256 sidecar markers.
+        store.ensureFilesAvailable()
+        assertTrue(store.isExtracted())
+        assertArrayEquals(modelBytes, File(targetDir, "model.onnx").readBytes())
+        assertArrayEquals(tokBytes, File(targetDir, "tokenizer.json").readBytes())
+        assertEquals("AAA111", File(targetDir, "model.onnx.sha256").readText())
+        assertEquals("BBB222", File(targetDir, "tokenizer.json.sha256").readText())
+
+        // Second call reuses existing extracted files without reopening assets.
+        store.ensureFilesAvailable()
+        verify(mockAssets, times(1)).open("models/test/model.onnx")
+        verify(mockAssets, times(1)).open("models/test/tokenizer.json")
+    }
+
+    @Test
+    fun bundledModelStore_reextractsOnSameSizeHashMismatch_andKeepsAdbPushedFile() {
+        val v1Bytes = "1234567890".toByteArray()
+        val v2Bytes = "abcdefghij".toByteArray()
+        val manifest = listOf(
+            ModelFileInfo("model.onnx", "", v2Bytes.size.toLong(), "HASH_V2")
+        )
+        val targetDir = tempFolder.newFolder("bundledUpdate")
+        val mockAssets = mock(AssetManager::class.java)
+        `when`(mockAssets.list("models/test")).thenReturn(arrayOf("model.onnx"))
+        `when`(mockAssets.open("models/test/model.onnx")).thenAnswer { ByteArrayInputStream(v2Bytes) }
+        val mockContext = mock(Context::class.java)
+        `when`(mockContext.assets).thenReturn(mockAssets)
+
+        val store = ModelStore(
+            context = mockContext,
+            manifest = manifest,
+            dirProvider = { targetDir },
+            isLocalOnly = true,
+            assetSubdir = "models/test"
+        )
+
+        // Case 1: existing file with same size and NO marker (adb-pushed) is preserved.
+        File(targetDir, "model.onnx").writeBytes(v1Bytes)
+        assertTrue(store.isExtracted())
+        store.ensureFilesAvailable()
+        assertArrayEquals(v1Bytes, File(targetDir, "model.onnx").readBytes())
+        verify(mockAssets, times(0)).open("models/test/model.onnx")
+
+        // Case 2: existing file with same size and OLD marker triggers re-extraction.
+        File(targetDir, "model.onnx.sha256").writeText("HASH_V1")
+        assertFalse(store.isExtracted())
+        store.ensureFilesAvailable()
+        assertArrayEquals(v2Bytes, File(targetDir, "model.onnx").readBytes())
+        assertEquals("HASH_V2", File(targetDir, "model.onnx.sha256").readText())
+        verify(mockAssets, times(1)).open("models/test/model.onnx")
     }
 }

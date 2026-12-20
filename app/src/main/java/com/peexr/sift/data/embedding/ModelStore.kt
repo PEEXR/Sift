@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 
 sealed class ModelState {
     object NotInstalled : ModelState()
@@ -25,7 +27,8 @@ class ModelStore(
     private val context: Context,
     val manifest: List<ModelFileInfo> = MANIFEST,
     private val dirProvider: (Context) -> File = { ctx -> File(ctx.filesDir, "models/embeddinggemma2-q4") },
-    val isLocalOnly: Boolean = manifest.any { it.url.isBlank() }
+    val isLocalOnly: Boolean = manifest.any { it.url.isBlank() },
+    val assetSubdir: String? = null
 ) {
 
     companion object {
@@ -33,6 +36,8 @@ class ModelStore(
         const val OMNI_C2_DIR_NAME = "omnideberta-c2"
         const val OMNI_C2_MODEL_FILE = "c2_vision_quantized.onnx"
         const val OMNI_C2_TOKENIZER_FILE = "tokenizer.json"
+        const val OMNI_C2_ASSET_SUBDIR = "models/$OMNI_C2_DIR_NAME"
+        private const val EXTRACT_BUFFER_BYTES = 64 * 1024
 
         val MANIFEST = listOf(
             ModelFileInfo("onnx/model_q4.onnx", BASE_URL + "onnx/model_q4.onnx", 490742, "F9EEBA97ACDDF139B8EE2DDF04BC30DCEAFA88DE93FADF74D7644E0D61A477A9"),
@@ -68,9 +73,15 @@ class ModelStore(
                     File(ctx.filesDir, "models/$OMNI_C2_DIR_NAME")
                 }
             },
-            isLocalOnly = true
+            isLocalOnly = true,
+            assetSubdir = OMNI_C2_ASSET_SUBDIR
         )
     }
+
+    private val extractLock = Any()
+
+    @Volatile
+    private var bundledAvailableCache: Boolean? = null
 
     private val _state = MutableStateFlow<ModelState>(ModelState.NotInstalled)
     val state: StateFlow<ModelState> = _state.asStateFlow()
@@ -97,16 +108,126 @@ class ModelStore(
         return File(getModelDir(), fileInfo.name)
     }
 
-    fun isInstalled(): Boolean {
+    fun hasBundledAssets(): Boolean {
+        val subdir = assetSubdir ?: return false
+        if (manifest.isEmpty()) return false
+        bundledAvailableCache?.let { return it }
+        val available = try {
+            val assets = context.assets ?: return false
+            val entries = assets.list(subdir)?.toSet() ?: emptySet()
+            manifest.all { it.name in entries }
+        } catch (_: Throwable) {
+            false
+        }
+        bundledAvailableCache = available
+        return available
+    }
+
+    fun isExtracted(): Boolean {
         if (manifest.isEmpty()) return false
         val baseDir = dirProvider(context)
         for (fileInfo in manifest) {
             val file = File(baseDir, fileInfo.name)
-            if (!file.exists() || file.length() != fileInfo.sizeBytes) {
+            if (!isExtractedFileValid(file, fileInfo)) {
                 return false
             }
         }
         return true
+    }
+
+    private fun isExtractedFileValid(file: File, fileInfo: ModelFileInfo): Boolean {
+        if (!file.exists() || file.length() != fileInfo.sizeBytes) {
+            return false
+        }
+        // If extracted from APK, verify the recorded SHA-256 matches the current manifest
+        // so same-size model updates trigger re-extraction. Files pushed via adb have no marker.
+        val marker = shaMarkerFile(file)
+        if (marker.exists()) {
+            val recorded = try {
+                marker.readText().trim()
+            } catch (_: Throwable) {
+                ""
+            }
+            if (!recorded.equals(fileInfo.sha256, ignoreCase = true)) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun shaMarkerFile(file: File): File = File(file.parentFile, "${file.name}.sha256")
+
+    fun isInstalled(): Boolean {
+        return isExtracted() || hasBundledAssets()
+    }
+
+    /**
+     * Ensures all manifest files are present on disk in [getModelDir], extracting any missing
+     * or outdated files from the APK's bundled assets when available.
+     *
+     * Must be called from a background thread (e.g. `Dispatchers.IO`).
+     */
+    fun ensureFilesAvailable(): File {
+        val dir = getModelDir()
+        if (isExtracted()) {
+            return dir
+        }
+        val subdir = assetSubdir
+        if (subdir == null || !hasBundledAssets()) {
+            return dir
+        }
+        synchronized(extractLock) {
+            if (isExtracted()) {
+                return dir
+            }
+            val assets = context.assets ?: throw IOException("AssetManager is unavailable")
+            val buffer = ByteArray(EXTRACT_BUFFER_BYTES)
+            for (fileInfo in manifest) {
+                val targetFile = File(dir, fileInfo.name)
+                if (isExtractedFileValid(targetFile, fileInfo)) {
+                    continue
+                }
+                targetFile.parentFile?.mkdirs()
+                val partFile = File(targetFile.parentFile, "${targetFile.name}.part")
+                val markerFile = shaMarkerFile(targetFile)
+                val assetPath = "$subdir/${fileInfo.name}"
+                try {
+                    if (partFile.exists()) {
+                        partFile.delete()
+                    }
+                    assets.open(assetPath).use { input ->
+                        FileOutputStream(partFile).use { output ->
+                            while (true) {
+                                val read = input.read(buffer)
+                                if (read == -1) break
+                                output.write(buffer, 0, read)
+                            }
+                            output.flush()
+                        }
+                    }
+                    if (partFile.length() != fileInfo.sizeBytes) {
+                        throw IOException(
+                            "Extracted size mismatch for ${fileInfo.name}: expected ${fileInfo.sizeBytes}, got ${partFile.length()}"
+                        )
+                    }
+                    if (targetFile.exists() && !targetFile.delete()) {
+                        throw IOException("Failed to replace existing file ${targetFile.absolutePath}")
+                    }
+                    if (!partFile.renameTo(targetFile)) {
+                        throw IOException("Failed to rename ${partFile.name} to ${targetFile.name}")
+                    }
+                    markerFile.writeText(fileInfo.sha256)
+                } catch (t: Throwable) {
+                    if (partFile.exists()) {
+                        partFile.delete()
+                    }
+                    if (t is IOException) throw t
+                    throw IOException("Failed to extract bundled model file ${fileInfo.name}", t)
+                }
+            }
+            _state.value = ModelState.Ready
+            return dir
+        }
     }
 
     fun refreshState(): Boolean {
@@ -128,7 +249,7 @@ class ModelStore(
         if (dir.exists()) {
             dir.deleteRecursively()
         }
-        _state.value = ModelState.NotInstalled
+        _state.value = if (hasBundledAssets()) ModelState.Ready else ModelState.NotInstalled
     }
 
     init {

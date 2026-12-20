@@ -1,5 +1,14 @@
 import java.io.FileInputStream
 import java.util.Properties
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
 
 plugins {
     id("com.android.application")
@@ -90,6 +99,53 @@ android {
         jniLibs {
             pickFirsts += "**/libc++_shared.so"
         }
+    }
+}
+
+abstract class BundleOmniModelAssetsTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val modelFile: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val tokenizerFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copyAssets() {
+        val model = modelFile.get().asFile
+        val tokenizer = tokenizerFile.get().asFile
+        val missing = listOf(model, tokenizer).filterNot { it.isFile }
+        if (missing.isNotEmpty()) {
+            throw GradleException(
+                "Missing bundled OmniDeBERTa model files: ${missing.joinToString { it.absolutePath }}"
+            )
+        }
+        val destDir = outputDir.get().asFile.resolve("models/omnideberta-c2")
+        destDir.mkdirs()
+        listOf(model, tokenizer).forEach { src ->
+            val dst = destDir.resolve(src.name)
+            if (!dst.exists() || dst.length() != src.length() || dst.lastModified() < src.lastModified()) {
+                src.copyTo(dst, overwrite = true)
+            }
+        }
+    }
+}
+
+val bundleOmniModelAssets = tasks.register<BundleOmniModelAssetsTask>("bundleOmniModelAssets") {
+    modelFile.set(rootProject.layout.projectDirectory.file("tools/finetune/runs/full/c2_vision_quantized.onnx"))
+    tokenizerFile.set(rootProject.layout.projectDirectory.file("tools/finetune/score_local/models/tokenizer.json"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(
+            bundleOmniModelAssets,
+            BundleOmniModelAssetsTask::outputDir
+        )
     }
 }
 

@@ -127,7 +127,8 @@ class OmniDebertaEngine(
     private val context: Context,
     override val modelStore: ModelStore,
     private val tokenizerProvider: suspend () -> OmniTokenizer = {
-        val tokenizerFile = File(modelStore.getModelDir(), TOKENIZER_FILE)
+        val modelDir = modelStore.ensureFilesAvailable()
+        val tokenizerFile = File(modelDir, TOKENIZER_FILE)
         OmniTokenizer.getInstance(tokenizerFile)
     },
     private val idleReleaseMs: Long = IDLE_RELEASE_MS,
@@ -231,7 +232,8 @@ class OmniDebertaEngine(
             ensureModelReady()
             session?.let { return@withContext Pair(env, it) }
 
-            val modelFile = File(modelStore.getModelDir(), MODEL_FILE)
+            val modelDir = modelStore.ensureFilesAvailable()
+            val modelFile = File(modelDir, MODEL_FILE)
             check(modelFile.exists()) {
                 "Model file not found at ${modelFile.absolutePath}"
             }
