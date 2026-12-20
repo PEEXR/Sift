@@ -1,0 +1,31 @@
+{% extends "_base.html" %}
+{% block extra_css %}
+.reader-bar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px; background: var(--surface); border-bottom: 1px solid var(--border);
+  font-size: 13px; font-weight: 700;
+}
+.article-wrap { flex: 1; padding: 16px 18px; overflow: hidden; background: var(--surface); }
+.kicker { font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; }
+.headline { font-size: 22px; font-weight: 800; line-height: 1.25; margin-bottom: 8px; }
+.byline { font-size: 12px; color: var(--muted); margin-bottom: 14px; }
+.hero-img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 12px; margin-bottom: 14px; display: block; }
+.body-p { font-size: 15px; line-height: 1.58; color: var(--text); margin-bottom: 12px; }
+{% endblock %}
+{% block content %}
+<div class="reader-bar">
+  <span>← DailyRead</span>
+  <span style="color:var(--muted);">Aa · 🔖</span>
+</div>
+<div class="article-wrap">
+  <div class="kicker">{{ kicker | default('Science & World') }}</div>
+  <div class="headline">{{ title }}</div>
+  <div class="byline">By {{ author }} · {{ read_time | default('4 min read') }} · {{ pub_date | default('Dec 2026') }}</div>
+  {% if image_uri %}
+  <img class="hero-img" src="{{ image_uri }}" alt="">
+  {% endif %}
+  {% for p in paragraphs %}
+  <p class="body-p">{{ p }}</p>
+  {% endfor %}
+</div>
+{% endblock %}

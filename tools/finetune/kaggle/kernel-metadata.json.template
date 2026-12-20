@@ -1,0 +1,17 @@
+{
+  "id": "YOUR_KAGGLE_USERNAME/sift-omnideberta-finetune",
+  "title": "Sift OmniDeBERTa-300M Finetune",
+  "code_file": "sift_train.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "dataset_sources": [
+    "YOUR_KAGGLE_USERNAME/sift-screenshot-dataset"
+  ],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

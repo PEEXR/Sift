@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+{# v3 phone chrome: status bar (time, notif icons, wifi/signal/battery), optional camera cut-out,
+   gesture/3-button nav bar, optional keyboard, optional notification-shade overlay.
+   Block names/CSS variables match the v2 `_base.html`, so every v2 template inherits the new chrome. #}
+<html lang="en" class="{{ 'dark' if dark_mode else 'light' }}">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  :root {
+    --bg: #f6f7fb; --surface: #ffffff; --surface-2: #eef1f7; --text: #111827; --muted: #6b7280;
+    --border: #e5e7eb; --accent: #2563eb; --accent-soft: #dbeafe; --green: #16a34a; --red: #dc2626;
+    --amber: #d97706; --bubble-in: #ffffff; --bubble-out: #2563eb; --bubble-out-text: #ffffff;
+    --key-bg: #ffffff; --kb-bg: #e3e6ec; --nav-bg: #ffffff;
+  }
+  html.dark {
+    --bg: #0b0f17; --surface: #131926; --surface-2: #1c2436; --text: #f3f4f6; --muted: #9ca3af;
+    --border: #273145; --accent: #60a5fa; --accent-soft: #1e3a5f; --green: #4ade80; --red: #f87171;
+    --amber: #fbbf24; --bubble-in: #1c2436; --bubble-out: #2563eb; --bubble-out-text: #ffffff;
+    --key-bg: #3a3f4b; --kb-bg: #20232b; --nav-bg: #0b0f17;
+  }
+  {% if theme_vars %}
+  html.light { {{ theme_vars.light }} }
+  html.dark { {{ theme_vars.dark }} }
+  {% endif %}
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; background: var(--bg); color: var(--text);
+    font-family: Roboto, "Noto Sans", "Noto Sans Devanagari", "Noto Color Emoji", sans-serif;
+    -webkit-font-smoothing: antialiased; overflow: hidden;
+  }
+  .phone-shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; position: relative; }
+  .status-bar {
+    height: 28px; padding: 0 14px 0 18px; display: flex; align-items: center; justify-content: space-between;
+    font-size: 13px; font-weight: 500; background: {{ status_bg | default('var(--surface)') }}; color: var(--text);
+    flex-shrink: 0; position: relative; letter-spacing: 0.1px;
+  }
+  .sb-left { display: flex; align-items: center; gap: 6px; }
+  .sb-notif { display: flex; gap: 4px; align-items: center; }
+  .sb-notif i { width: 13px; height: 13px; border-radius: 50%; background: var(--text); opacity: .85; display: inline-block; font-style: normal;
+    font-size: 8px; line-height: 13px; text-align: center; color: var(--surface); font-weight: 700; }
+  .sb-right { display: flex; align-items: center; gap: 5px; }
+  .sb-right svg { display: block; fill: var(--text); }
+  .batt { display: flex; align-items: center; gap: 2px; font-size: 11px; }
+  .punch { position: absolute; left: 50%; top: 8px; width: 11px; height: 11px; margin-left: -5px; border-radius: 50%; background: #05060a; }
+  .content-area { flex: 1; overflow: hidden; display: flex; flex-direction: column; position: relative; min-height: 0; }
+  .nav-gesture { height: 22px; display: flex; align-items: center; justify-content: center; background: var(--nav-bg); flex-shrink: 0; }
+  .nav-gesture div { width: 104px; height: 4px; border-radius: 99px; background: var(--text); opacity: .55; }
+  .nav-buttons { height: 44px; display: flex; align-items: center; justify-content: space-around; background: var(--nav-bg); flex-shrink: 0; padding: 0 56px; }
+  .nav-buttons svg { fill: none; stroke: var(--text); stroke-width: 2; opacity: .75; }
+  .scroll-area { flex: 1; position: relative; overflow: hidden; min-height: 0; }
+  .scroll-content { position: absolute; left: 0; right: 0; min-height: 100%; }
+  /* keyboard */
+  .kb { background: var(--kb-bg); flex-shrink: 0; padding: 6px 4px 4px; }
+  .kb-sugg { display: flex; justify-content: space-around; align-items: center; height: 34px; font-size: 15px; color: var(--text); }
+  .kb-sugg span { flex: 1; text-align: center; border-right: 1px solid var(--border); }
+  .kb-sugg span:last-child { border: none; }
+  .kb-row { display: flex; justify-content: center; gap: 5px; margin: 7px 0; padding: 0 3px; }
+  .kb-key { flex: 1; max-width: 33px; height: 42px; border-radius: 7px; background: var(--key-bg); color: var(--text); display: flex; align-items: center; justify-content: center;
+    font-size: 18px; box-shadow: 0 1px 0 rgba(0,0,0,.25); }
+  .kb-key.wide { max-width: 48px; flex: 1.4; font-size: 14px; }
+  .kb-key.space { max-width: none; flex: 5; }
+  .kb-key.act { max-width: 48px; flex: 1.5; background: var(--accent); color: #fff; }
+  /* notification shade overlay */
+  .shade { position: absolute; inset: 0; z-index: 50; background: rgba(0,0,0,.42); }
+  .shade-panel { background: {{ '#1b1c21' if dark_mode else '#e8ecf4' }}; color: {{ '#f1f1f4' if dark_mode else '#14161b' }}; padding: 34px 14px 12px; border-radius: 0 0 26px 26px; }
+  .shade-time { font-size: 38px; font-weight: 300; }
+  .shade-date { font-size: 13px; opacity: .75; margin-bottom: 14px; }
+  .qs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0 12px; }
+  .qs div { height: 46px; border-radius: 23px; background: {{ '#34363f' if dark_mode else '#ffffff' }}; font-size: 10.5px; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 4px; }
+  .qs div.on { background: {{ '#a9c7ff' if dark_mode else '#2563eb' }}; color: {{ '#082456' if dark_mode else '#fff' }}; }
+  .slider { height: 8px; border-radius: 9px; background: {{ '#3d3f48' if dark_mode else '#cfd5e2' }}; margin: 6px 4px 16px; position: relative; }
+  .slider b { position: absolute; left: 0; top: 0; bottom: 0; width: 62%; border-radius: 9px; background: {{ '#a9c7ff' if dark_mode else '#2563eb' }}; }
+  .shade-notif { background: {{ '#2a2c33' if dark_mode else '#ffffff' }}; border-radius: 16px; padding: 9px 12px; margin-bottom: 6px; font-size: 12.5px; }
+  .shade-notif small { opacity: .7; font-size: 10.5px; }
+  .shade-notif b { display: block; font-size: 13px; margin: 1px 0; }
+  {% block extra_css %}{% endblock %}
+</style>
+</head>
+<body>
+<div class="phone-shell">
+  {% if not hide_status_bar %}
+  <div class="status-bar">
+    <div class="sb-left">
+      <span>{{ status_time | default('09:41') }}</span>
+      {% if sb_notifs %}<span class="sb-notif">{% for n in sb_notifs %}<i>{{ n }}</i>{% endfor %}</span>{% endif %}
+    </div>
+    {% if punch %}<div class="punch"></div>{% endif %}
+    <div class="sb-right">
+      {% if sb_extra %}<span style="font-size:11px">{{ sb_extra }}</span>{% endif %}
+      <svg width="15" height="12" viewBox="0 0 24 18"><path d="M12 17.5 0.5 5.2C3.6 2.2 7.6 0.5 12 0.5s8.4 1.7 11.5 4.7z" opacity="{{ 1 if wifi_on|default(true) else 0.35 }}"/></svg>
+      <svg width="13" height="12" viewBox="0 0 20 18"><path d="M20 18V0L0 18z" opacity=".95"/></svg>
+      {% if sb_5g %}<span style="font-size:10px;font-weight:700">5G</span>{% endif %}
+      <span class="batt"><span>{{ battery_pct | default(84) }}%</span>
+        <svg width="20" height="11" viewBox="0 0 24 12"><rect x=".6" y=".6" width="20.8" height="10.8" rx="2.6" fill="none" stroke="currentColor" stroke-opacity=".9" style="stroke:var(--text)"/><rect x="2" y="2" width="{{ (battery_pct | default(84)) * 0.17 }}" height="8" rx="1.4"/><rect x="22" y="3.6" width="1.6" height="4.8" rx=".8"/></svg>
+      </span>
+    </div>
+  </div>
+  {% endif %}
+  <div class="content-area">
+    {% block content %}{% endblock %}
+    {% if shade %}
+    <div class="shade"><div class="shade-panel">
+      <div class="shade-time">{{ status_time | default('09:41') }}</div>
+      <div class="shade-date">{{ shade.date }}</div>
+      <div class="qs">{% for q in shade.tiles %}<div class="{{ 'on' if q.on else '' }}">{{ q.label }}</div>{% endfor %}</div>
+      <div class="slider"><b></b></div>
+      {% for n in shade.notifs %}<div class="shade-notif"><small>{{ n.app }} · {{ n.age }}</small><b>{{ n.title }}</b>{{ n.body }}</div>{% endfor %}
+    </div></div>
+    {% endif %}
+  </div>
+  {% if keyboard %}
+  <div class="kb">
+    <div class="kb-sugg">{% for w in keyboard.suggestions %}<span>{{ w }}</span>{% endfor %}</div>
+    <div class="kb-row">{% for k in 'qwertyuiop' %}<div class="kb-key">{{ k }}</div>{% endfor %}</div>
+    <div class="kb-row" style="padding:0 14px">{% for k in 'asdfghjkl' %}<div class="kb-key">{{ k }}</div>{% endfor %}</div>
+    <div class="kb-row"><div class="kb-key wide">⇧</div>{% for k in 'zxcvbnm' %}<div class="kb-key">{{ k }}</div>{% endfor %}<div class="kb-key wide">⌫</div></div>
+    <div class="kb-row"><div class="kb-key wide">?123</div><div class="kb-key wide">☺</div><div class="kb-key space">English</div><div class="kb-key wide">.</div><div class="kb-key act">➤</div></div>
+  </div>
+  {% endif %}
+  {% if not hide_home_bar %}
+    {% if nav_buttons %}
+    <div class="nav-buttons">
+      <svg width="20" height="20" viewBox="0 0 20 20"><path d="M15 3 5 10l10 7z"/></svg>
+      <svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5"/></svg>
+      <svg width="20" height="20" viewBox="0 0 20 20"><rect x="4" y="4" width="12" height="12" rx="2.5"/></svg>
+    </div>
+    {% else %}
+    <div class="nav-gesture"><div></div></div>
+    {% endif %}
+  {% endif %}
+</div>
+<script>
+(function () {
+  var sa = document.querySelector('.scroll-area');
+  if (!sa) return;
+  var sc = sa.querySelector('.scroll-content');
+  var anchor = sc.getAttribute('data-anchor') || 'top';
+  var off = parseFloat(sc.getAttribute('data-off') || '0');
+  var h = sc.offsetHeight, a = sa.clientHeight, over = Math.max(0, h - a);
+  if (anchor === 'bottom') { sc.style.bottom = (-Math.min(off, over)) + 'px'; sc.style.top = 'auto'; }
+  else { sc.style.top = (-Math.min(off, over)) + 'px'; }
+})();
+</script>
+</body>
+</html>
